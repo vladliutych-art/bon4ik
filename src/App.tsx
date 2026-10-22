@@ -7,6 +7,7 @@ import { Onboarding } from './screens/Onboarding';
 import { Placeholder } from './screens/Placeholder';
 import { Profile } from './screens/Profile';
 import { RefGuide } from './screens/RefGuide';
+import { Splash } from './screens/Splash';
 import { setBackButton, storageGet, storageSet } from './telegram';
 
 export type Route =
@@ -25,6 +26,7 @@ export function App() {
   const [stack, setStack] = useState<Route[] | null>(null);
   const [tab, setTab] = useState<Tab>('markets');
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
+  const [splash, setSplash] = useState(true);
 
   useEffect(() => {
     storageGet('onboarded').then((v) => setStack([{ name: v === '1' ? 'tabs' : 'onboarding' }]));
@@ -63,7 +65,7 @@ export function App() {
   const canGoBack = !!stack && stack.length > 1;
   useEffect(() => setBackButton(canGoBack ? nav.back : null), [canGoBack, nav.back]);
 
-  if (!route) return <div className="app" />;
+  if (splash || !route) return <Splash onDone={() => setSplash(false)} />;
 
   return (
     <div className={route.name === 'onboarding' ? 'app app--wide' : 'app'}>

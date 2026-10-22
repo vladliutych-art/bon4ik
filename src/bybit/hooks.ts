@@ -52,6 +52,28 @@ function belongsTo(market: Market, i: Instrument) {
 
 const POLL_MS = 3000;
 
+// Предзагрузка на заставке: первый запрос списка рынков забирает готовые тикеры, если они свежие.
+let prefetched: { category: Category; at: number; takenAt?: number; tickers: Promise<Ticker[]> } | null = null;
+
+export function prefetchMarkets(market: Market = 'spot') {
+  const category = marketCategory[market];
+  const tickers = fetchTickers(category);
+  prefetched = { category, at: Date.now(), tickers };
+  return Promise.all([getInstruments(category), tickers]).then(() => undefined);
+}
+
+function takeTickers(category: Category) {
+  const p = prefetched;
+  const now = Date.now();
+  if (p && p.category === category && now - p.at < 10000) {
+    // Отдаём предзагрузку только в первые мгновения после первого запроса (двойной запуск эффекта в StrictMode),
+    // дальше опрос каждые 3 с идёт за свежими данными.
+    p.takenAt ??= now;
+    if (now - p.takenAt < 500) return p.tickers.catch(() => fetchTickers(category));
+  }
+  return fetchTickers(category);
+}
+
 // Список рынков: справочник + все тикеры категории одним запросом каждые 3 с.
 export function useMarketList(market: Market) {
   const [rows, setRows] = useState<MarketRow[] | null>(null);
@@ -66,7 +88,7 @@ export function useMarketList(market: Market) {
 
     async function load() {
       try {
-        const [instruments, tickers] = await Promise.all([getInstruments(category), fetchTickers(category)]);
+        const [instruments, tickers] = await Promise.all([getInstruments(category), takeTickers(category)]);
         if (!alive) return;
         const next: MarketRow[] = [];
         for (const t of tickers) {
