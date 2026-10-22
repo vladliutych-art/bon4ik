@@ -1,0 +1,23 @@
+.rg-body { padding: 4px 16px 24px; display: flex; flex-direction: column; gap: 10px; }
+.rg-link { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.rg-link > div {
+  flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; padding: 0 12px; border-radius: 10px;
+  background: #0f1217; font-size: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.rg-step { border-radius: 16px; background: var(--surface); border: 1px solid var(--line-soft); }
+.rg-step.is-open { border-color: #3a404c; }
+.rg-step-head {
+  width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 14px; min-height: 56px; border: 0;
+  background: transparent; text-align: left; color: var(--text);
+}
+.rg-step-head > svg { color: var(--muted); }
+.rg-step-title { flex: 1; font-size: 15px; font-weight: 600; }
+.rg-mark {
+  width: 30px; height: 30px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 700; border: 2px solid var(--line); color: var(--muted);
+}
+.rg-step.is-open .rg-mark { border-color: var(--accent); color: var(--accent); }
+.rg-mark.is-done, .rg-step.is-open .rg-mark.is-done { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.rg-step-body { padding: 0 14px 14px 56px; }
+.rg-step-body ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.5; color: #c9ced6; }
+.rg-step-body li::marker { color: var(--accent); }

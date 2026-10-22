@@ -1,0 +1,95 @@
+// Тонкая обёртка над Telegram Mini App SDK (telegram-web-app.js).
+// Вне Telegram (обычный браузер) всё работает через запасные варианты.
+
+type TgUser = { id: number; first_name: string; last_name?: string; username?: string };
+
+interface TgWebApp {
+  platform: string;
+  version: string;
+  initDataUnsafe: { user?: TgUser };
+  ready(): void;
+  expand(): void;
+  isVersionAtLeast(v: string): boolean;
+  setHeaderColor(color: string): void;
+  setBackgroundColor(color: string): void;
+  openLink(url: string): void;
+  BackButton: { show(): void; hide(): void; onClick(cb: () => void): void; offClick(cb: () => void): void };
+  HapticFeedback?: { selectionChanged(): void };
+  CloudStorage: {
+    getItem(key: string, cb: (err: unknown, value?: string) => void): void;
+    setItem(key: string, value: string, cb?: (err: unknown, ok?: boolean) => void): void;
+  };
+}
+
+declare global {
+  interface Window {
+    Telegram?: { WebApp?: TgWebApp };
+  }
+}
+
+const tg = window.Telegram?.WebApp;
+
+// Скрипт Telegram создаёт WebApp и в обычном браузере, но с platform = 'unknown'.
+export const inTelegram = !!tg && tg.platform !== 'unknown';
+
+export function initTelegram() {
+  if (!inTelegram || !tg) return;
+  tg.ready();
+  tg.expand();
+  if (tg.isVersionAtLeast('6.1')) {
+    tg.setHeaderColor('#0C0E12');
+    tg.setBackgroundColor('#0C0E12');
+  }
+}
+
+export function getUserName(): string | null {
+  const u = inTelegram ? tg?.initDataUnsafe.user : undefined;
+  if (!u) return null;
+  return [u.first_name, u.last_name].filter(Boolean).join(' ');
+}
+
+export function openExternal(url: string) {
+  if (inTelegram && tg) tg.openLink(url);
+  else window.open(url, '_blank', 'noopener');
+}
+
+export function haptic() {
+  if (inTelegram) tg?.HapticFeedback?.selectionChanged();
+}
+
+export function setBackButton(handler: (() => void) | null): () => void {
+  if (!inTelegram || !tg || !tg.isVersionAtLeast('6.1')) return () => {};
+  if (!handler) {
+    tg.BackButton.hide();
+    return () => {};
+  }
+  tg.BackButton.onClick(handler);
+  tg.BackButton.show();
+  return () => tg.BackButton.offClick(handler);
+}
+
+const cloud = inTelegram && tg && tg.isVersionAtLeast('6.9') ? tg.CloudStorage : null;
+
+// Облачное хранилище Telegram (привязано к аккаунту) или localStorage в браузере.
+export function storageGet(key: string): Promise<string | null> {
+  if (cloud) {
+    return new Promise((resolve) => cloud.getItem(key, (err, value) => resolve(err ? null : value || null)));
+  }
+  try {
+    return Promise.resolve(localStorage.getItem(key));
+  } catch {
+    return Promise.resolve(null);
+  }
+}
+
+export function storageSet(key: string, value: string) {
+  if (cloud) {
+    cloud.setItem(key, value);
+    return;
+  }
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // приватный режим или запрет хранилища — просто не запоминаем
+  }
+}
