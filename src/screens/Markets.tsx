@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useMarketList, type Market, type MarketRow } from '../bybit/hooks';
 import { coinColor, coinName, displayBase, isAi } from '../catalog';
+import { FuturesLock } from '../components/FuturesLock';
 import { Icon } from '../components/Icon';
+import { useLearn } from '../learn/LearnProvider';
 import { LogoCoin, Wordmark } from '../components/LogoCoin';
 import { fmtCompact, fmtPct, groupDigits } from '../format';
 import { haptic } from '../telegram';
@@ -33,12 +35,17 @@ const TAG: Record<Market, string> = { spot: 'СПОТ', fut: 'PERP', stocks: 'А
 const MAX_ROWS = 100;
 
 interface Props {
+  initialMarket?: Market;
   favorites: Set<string>;
   onOpen(market: Market, symbol: string): void;
+  onExtern(): void;
+  onOpenLearn(): void;
 }
 
-export function Markets({ favorites, onOpen }: Props) {
-  const [market, setMarket] = useState<Market>('spot');
+export function Markets({ initialMarket = 'spot', favorites, onOpen, onExtern, onOpenLearn }: Props) {
+  const [market, setMarket] = useState<Market>(initialMarket);
+  const { futuresOpen } = useLearn();
+  const locked = market === 'fut' && !futuresOpen;
   const [chip, setChip] = useState<Chip>('top');
   const [query, setQuery] = useState('');
   const { rows, error } = useMarketList(market);
@@ -110,14 +117,15 @@ export function Markets({ favorites, onOpen }: Props) {
       </div>
 
       <div className="scroll">
-        {!visible && !error && <SkeletonRows />}
+        {locked && <FuturesLock onExtern={onExtern} onOpenLearn={onOpenLearn} />}
+        {!locked && !visible && !error && <SkeletonRows />}
         {!visible && error && <div className="state">Не удалось загрузить данные Bybit. Пробуем снова…</div>}
-        {visible && visible.length === 0 && (
+        {!locked && visible && visible.length === 0 && (
           <div className="state">
             {chip === 'fav' ? 'Здесь пока пусто. Откройте актив и нажмите звёздочку, чтобы добавить его в избранное.' : 'Ничего не найдено.'}
           </div>
         )}
-        {visible?.map((r) => <Row key={r.symbol} row={r} onOpen={() => onOpen(r.market, r.symbol)} />)}
+        {!locked && visible?.map((r) => <Row key={r.symbol} row={r} onOpen={() => onOpen(r.market, r.symbol)} />)}
       </div>
     </div>
   );

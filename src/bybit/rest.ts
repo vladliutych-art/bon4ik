@@ -76,10 +76,11 @@ export async function fetchInstruments(category: Category): Promise<Instrument[]
   return all;
 }
 
-// end — подгрузка истории: свечи, начавшиеся не позже этого времени (мс).
-export function fetchKlines(category: Category, symbol: string, interval: string, limit = 500, end?: number) {
+// end — подгрузка истории: свечи, начавшиеся не позже этого времени (мс); start — не раньше.
+export function fetchKlines(category: Category, symbol: string, interval: string, limit = 500, end?: number, start?: number) {
   const params: Record<string, string | number> = { category, symbol, interval, limit };
   if (end !== undefined) params.end = end;
+  if (start !== undefined) params.start = start;
   return get<{ list: string[][] }>('/v5/market/kline', params).then((r) =>
     r.list
       .map(

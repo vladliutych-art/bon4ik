@@ -152,7 +152,8 @@ export function useTicker(category: Category, symbol: string) {
       off();
     };
   }, [category, symbol]);
-  return ticker;
+  // Пока не пришёл полный снимок (только частичные обновления), тикер считаем незагруженным.
+  return ticker && ticker.lastPrice && ticker.highPrice24h && ticker.lowPrice24h && ticker.price24hPcnt ? ticker : null;
 }
 
 export interface OrderBook {

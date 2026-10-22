@@ -18,8 +18,9 @@ const TIPS = [
   'Тренд — твой друг, пока он не развернулся.',
 ];
 
-const MIN_MS = 1500;
-const MAX_MS = 3000;
+// Заставка держится ~4 с, чтобы успеть прочитать совет; тап — пропустить.
+const MIN_MS = 4000;
+const MAX_MS = 4000;
 const EXIT_MS = 300;
 
 // Приветственная заставка при каждом запуске: держится, пока грузятся данные рынка.
@@ -65,6 +66,7 @@ export function Splash({ onDone }: { onDone(): void }) {
           {tip}
         </span>
       </span>
+      <span className="splash-skip">Нажмите, чтобы продолжить</span>
       <span className="splash-bar" aria-hidden="true">
         <i style={{ animationDuration: `${MAX_MS}ms` }} />
       </span>

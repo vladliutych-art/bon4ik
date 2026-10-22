@@ -37,6 +37,10 @@
 }
 .splash-tip b { font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--accent); }
 
+.splash-skip {
+  position: absolute; left: 0; right: 0; bottom: calc(max(28px, env(safe-area-inset-bottom)) + 14px);
+  font-size: 12px; color: var(--muted); text-align: center; animation: sp-fade 0.5s ease-out 1.2s both;
+}
 .splash-bar { position: absolute; left: 50%; bottom: max(28px, env(safe-area-inset-bottom)); width: 120px; height: 4px; margin-left: -60px; border-radius: 4px; background: var(--line); overflow: hidden; }
 .splash-bar i { display: block; height: 100%; background: var(--accent); border-radius: 4px; animation: sp-load linear both; }
 

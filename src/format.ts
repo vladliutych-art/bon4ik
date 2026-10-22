@@ -30,6 +30,12 @@ export function fmtSize(s: string) {
   return v.toFixed(4);
 }
 
+// Количество монет: до 6 знаков, без хвостовых нулей.
+export function fmtQty(v: number) {
+  const d = v >= 1000 ? 2 : v >= 1 ? 4 : 6;
+  return groupDigits(String(Number(v.toFixed(d))));
+}
+
 // Количество знаков после запятой по шагу цены: 0.1 → 1, 0.0005 → 4.
 export function decimalsFromTick(tick: string | undefined) {
   const t = Number(tick);

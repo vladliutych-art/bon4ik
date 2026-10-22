@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { REF_CODE, REF_URL } from '../catalog';
 import { Icon } from '../components/Icon';
+import { TopBar } from '../components/TopBar';
 import { openExternal } from '../telegram';
 import './refguide.css';
 
@@ -69,17 +70,11 @@ export function RefGuide({ onBack }: { onBack(): void }) {
 
   return (
     <div className="screen">
-      <header className="topbar">
-        <button className="icon-btn" onClick={onBack} aria-label="Назад">
-          <Icon name="back" />
-        </button>
-        <div className="topbar-title">
-          <b>Регистрация на Bybit</b>
-          <small>
-            {done.size} из {STEPS.length} шагов · около 15 минут
-          </small>
-        </div>
-      </header>
+      <TopBar
+        onBack={onBack}
+        title="Регистрация на Bybit"
+        subtitle={`${done.size} из ${STEPS.length} шагов · около 15 минут`}
+      />
 
       <div className="scroll rg-body">
         <section className="card" aria-label="Ссылка BON4IK">

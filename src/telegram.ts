@@ -14,7 +14,8 @@ interface TgWebApp {
   setBackgroundColor(color: string): void;
   openLink(url: string): void;
   BackButton: { show(): void; hide(): void; onClick(cb: () => void): void; offClick(cb: () => void): void };
-  HapticFeedback?: { selectionChanged(): void };
+  HapticFeedback?: { selectionChanged(): void; notificationOccurred(type: 'success' | 'warning' | 'error'): void };
+  showConfirm?(message: string, cb: (ok: boolean) => void): void;
   CloudStorage: {
     getItem(key: string, cb: (err: unknown, value?: string) => void): void;
     setItem(key: string, value: string, cb?: (err: unknown, ok?: boolean) => void): void;
@@ -48,6 +49,14 @@ export function getUserName(): string | null {
   return [u.first_name, u.last_name].filter(Boolean).join(' ');
 }
 
+export function getUserId(): number | null {
+  return (inTelegram && tg?.initDataUnsafe.user?.id) || null;
+}
+
+export function getPlatform() {
+  return inTelegram && tg ? `Telegram ${tg.platform} · Bot API ${tg.version}` : 'Браузер';
+}
+
 export function openExternal(url: string) {
   if (inTelegram && tg) tg.openLink(url);
   else window.open(url, '_blank', 'noopener');
@@ -55,6 +64,18 @@ export function openExternal(url: string) {
 
 export function haptic() {
   if (inTelegram) tg?.HapticFeedback?.selectionChanged();
+}
+
+export function hapticNotify(type: 'success' | 'warning' | 'error') {
+  if (inTelegram) tg?.HapticFeedback?.notificationOccurred(type);
+}
+
+// Подтверждение: нативный диалог Telegram или обычный confirm в браузере.
+export function confirmDialog(message: string): Promise<boolean> {
+  if (inTelegram && tg?.showConfirm && tg.isVersionAtLeast('6.2')) {
+    return new Promise((resolve) => tg.showConfirm!(message, resolve));
+  }
+  return Promise.resolve(window.confirm(message));
 }
 
 export function setBackButton(handler: (() => void) | null): () => void {

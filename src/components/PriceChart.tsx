@@ -3,6 +3,7 @@ import {
   ColorType,
   CrosshairMode,
   HistogramSeries,
+  LineStyle,
   createChart,
   type IChartApi,
   type ISeriesApi,
@@ -19,15 +20,22 @@ const DOWN = '#F0566B';
 const tzShift = -new Date().getTimezoneOffset() * 60;
 const toTime = (ms: number) => (Math.floor(ms / 1000) + tzShift) as UTCTimestamp;
 
+export interface ChartLine {
+  price: number;
+  color: string;
+  title: string;
+}
+
 interface Props {
   category: Category;
   symbol: string;
   interval: string;
   precision: number;
   minMove: number;
+  lines?: ChartLine[];
 }
 
-export function PriceChart({ category, symbol, interval, precision, minMove }: Props) {
+export function PriceChart({ category, symbol, interval, precision, minMove, lines = [] }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const candlesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
@@ -81,6 +89,20 @@ export function PriceChart({ category, symbol, interval, precision, minMove }: P
   useEffect(() => {
     candlesRef.current?.applyOptions({ priceFormat: { type: 'price', precision, minMove } });
   }, [precision, minMove]);
+
+  // Горизонтальные линии сделок (вход, тейк, стоп, ликвидация, лимитки).
+  const linesKey = JSON.stringify(lines);
+  useEffect(() => {
+    const series = candlesRef.current;
+    if (!series) return;
+    const created = lines.map((l) =>
+      series.createPriceLine({ price: l.price, color: l.color, title: l.title, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true }),
+    );
+    return () => {
+      // При закрытии экрана график может быть уже удалён — тогда линии удалять не нужно.
+      if (candlesRef.current === series) created.forEach((pl) => series.removePriceLine(pl));
+    };
+  }, [linesKey]);
 
   // Загружаем историю, подписываемся на текущую свечу и подгружаем старые свечи при прокрутке влево.
   useEffect(() => {

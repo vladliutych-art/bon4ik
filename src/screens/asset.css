@@ -15,6 +15,9 @@
 }
 .as-tf button[aria-pressed='true'] { background: var(--line); color: var(--text); }
 
+.as-mine { margin: 12px 16px 0; display: flex; flex-direction: column; gap: 8px; }
+.as-mine h2 { margin: 0; font-size: 14px; font-weight: 700; }
+
 .as-soon { display: flex; gap: 12px; align-items: center; margin: 12px 16px 4px; padding: 12px 14px; }
 .as-soon b { display: block; font-size: 13px; }
 .as-soon small { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }

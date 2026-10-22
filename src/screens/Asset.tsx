@@ -1,10 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { marketCategory, useInstrument, useTicker, type Market } from '../bybit/hooks';
 import { coinName, displayBase } from '../catalog';
 import { Icon } from '../components/Icon';
 import { OrderBookView } from '../components/OrderBookView';
 import { PriceChart } from '../components/PriceChart';
+import { Portfolio } from '../components/Portfolio';
+import { type ChartLine } from '../components/PriceChart';
+import { TopBar } from '../components/TopBar';
 import { TradesView } from '../components/TradesView';
+import { useDemo } from '../demo/DemoProvider';
+import { track } from '../learn/track';
+import { priceKey } from '../demo/model';
 import { decimalsFromTick, fmtCompact, fmtNum, fmtPct, groupDigits } from '../format';
 import { haptic } from '../telegram';
 import './asset.css';
@@ -25,14 +31,16 @@ interface Props {
   favorite: boolean;
   onToggleFavorite(): void;
   onBack(): void;
+  onTrade(intent: 'buy' | 'sell'): void;
 }
 
-export function Asset({ market, symbol, favorite, onToggleFavorite, onBack }: Props) {
+export function Asset({ market, symbol, favorite, onToggleFavorite, onBack, onTrade }: Props) {
   const category = marketCategory[market];
   const inst = useInstrument(category, symbol);
   const ticker = useTicker(category, symbol);
   const [tf, setTf] = useState('60');
   const [tab, setTab] = useState<'book' | 'trades'>('book');
+  useEffect(() => track({ k: 'open-asset', m: market }), [market, symbol]);
 
   const base = inst?.baseCoin || symbol.replace(/USDT$/, '');
   const shown = displayBase(base, market === 'stocks');
@@ -42,32 +50,57 @@ export function Asset({ market, symbol, favorite, onToggleFavorite, onBack }: Pr
   const change = ticker ? last - last / (1 + pct / 100) : 0;
   const up = pct >= 0;
   const name = coinName(base);
+  const { acc } = useDemo();
+  const fut = market === 'fut';
+
+  const mine = acc
+    ? {
+        positions: acc.positions.filter((p) => p.symbol === symbol && p.market === market),
+        orders: acc.orders.filter((o) => o.symbol === symbol && o.market === market),
+        holding: acc.holdings.find((h) => h.symbol === symbol && h.market === market),
+      }
+    : null;
+  const hasOpen = !!mine && (mine.positions.length > 0 || !!mine.holding);
+  const hasOrders = !!mine && mine.orders.length > 0;
+
+  // Линии на графике: вход, тейк, стоп, ликвидация, лимитки.
+  const lines: ChartLine[] = [];
+  for (const p of mine?.positions ?? []) {
+    lines.push({ price: p.entry, color: '#ECEEF2', title: `Вход ${p.side === 'long' ? 'лонг' : 'шорт'}` });
+    if (p.tp) lines.push({ price: p.tp, color: '#2DBE8C', title: 'Тейк' });
+    if (p.sl) lines.push({ price: p.sl, color: '#FFB547', title: 'Стоп' });
+    lines.push({ price: p.liq, color: '#F0566B', title: 'Ликвидация' });
+  }
+  for (const o of mine?.orders ?? []) lines.push({ price: o.price, color: '#5BD1FF', title: 'Лимит' });
+  if (mine?.holding) lines.push({ price: mine.holding.avg, color: '#ECEEF2', title: 'Ср. цена' });
 
   return (
     <div className="screen">
-      <header className="topbar">
-        <button className="icon-btn" onClick={onBack} aria-label="Назад к рынкам">
-          <Icon name="back" />
-        </button>
-        <div className="topbar-title">
-          <b>
+      <TopBar
+        onBack={onBack}
+        backLabel="Назад к рынкам"
+        title={
+          <>
             {shown}/USDT <span className="tag">{TAG[market]}</span>
-          </b>
-          <small>{name ? `${name} · ` : ''}данные Bybit в реальном времени</small>
-        </div>
-        <button
-          className="icon-btn"
-          onClick={() => {
-            haptic();
-            onToggleFavorite();
-          }}
-          aria-label={favorite ? 'Убрать из избранного' : 'Добавить в избранное'}
-          aria-pressed={favorite}
-          style={{ color: favorite ? 'var(--accent)' : 'var(--muted)' }}
-        >
-          <Icon name="star" fill={favorite} />
-        </button>
-      </header>
+          </>
+        }
+        subtitle={`${name ? `${name} · ` : ''}данные Bybit в реальном времени`}
+        right={
+          <button
+            className="icon-btn"
+            onClick={() => {
+              haptic();
+              if (!favorite) track({ k: 'fav' });
+              onToggleFavorite();
+            }}
+            aria-label={favorite ? 'Убрать из избранного' : 'Добавить в избранное'}
+            aria-pressed={favorite}
+            style={{ color: favorite ? 'var(--accent)' : 'var(--muted)' }}
+          >
+            <Icon name="star" fill={favorite} />
+          </button>
+        }
+      />
 
       <div className="scroll">
         <div className="as-price">
@@ -95,7 +128,14 @@ export function Asset({ market, symbol, favorite, onToggleFavorite, onBack }: Pr
 
         <div className="as-tf" role="group" aria-label="Таймфрейм">
           {TIMEFRAMES.map((t) => (
-            <button key={t.id} aria-pressed={tf === t.id} onClick={() => setTf(t.id)}>
+            <button
+              key={t.id}
+              aria-pressed={tf === t.id}
+              onClick={() => {
+                if (t.id !== tf) track({ k: 'tf' });
+                setTf(t.id);
+              }}
+            >
               {t.label}
             </button>
           ))}
@@ -108,8 +148,17 @@ export function Asset({ market, symbol, favorite, onToggleFavorite, onBack }: Pr
             interval={tf}
             precision={decimals}
             minMove={Number(inst?.priceFilter.tickSize) || 10 ** -decimals}
+            lines={lines}
           />
         </div>
+
+        {(hasOpen || hasOrders) && (
+          <section className="as-mine" aria-label="Ваши сделки">
+            <h2>Ваши сделки · демо</h2>
+            {hasOpen && <Portfolio view="open" symbol={symbol} market={market} livePrices={last ? { [priceKey(market, symbol)]: last } : undefined} />}
+            {hasOrders && <Portfolio view="orders" symbol={symbol} market={market} livePrices={last ? { [priceKey(market, symbol)]: last } : undefined} />}
+          </section>
+        )}
 
         <div className="card as-soon">
           <span className="as-soon-icon">
@@ -122,10 +171,24 @@ export function Asset({ market, symbol, favorite, onToggleFavorite, onBack }: Pr
         </div>
 
         <div className="underline-tabs" role="tablist" style={{ padding: '4px 16px 0' }}>
-          <button role="tab" aria-selected={tab === 'book'} onClick={() => setTab('book')}>
+          <button
+            role="tab"
+            aria-selected={tab === 'book'}
+            onClick={() => {
+              setTab('book');
+              track({ k: 'book' });
+            }}
+          >
             Стакан
           </button>
-          <button role="tab" aria-selected={tab === 'trades'} onClick={() => setTab('trades')}>
+          <button
+            role="tab"
+            aria-selected={tab === 'trades'}
+            onClick={() => {
+              setTab('trades');
+              track({ k: 'book' });
+            }}
+          >
             Сделки
           </button>
         </div>
@@ -138,15 +201,15 @@ export function Asset({ market, symbol, favorite, onToggleFavorite, onBack }: Pr
 
       <div className="bottombar">
         <div style={{ display: 'flex', gap: 10 }}>
-          <button className="btn" style={{ flex: 1, background: 'var(--up)', borderColor: 'var(--up)', color: 'var(--bg)' }} disabled>
-            Купить
+          <button className="btn" style={{ flex: 1, background: 'var(--up)', borderColor: 'var(--up)', color: 'var(--bg)' }} onClick={() => onTrade('buy')}>
+            {fut ? 'Лонг ▲' : 'Купить'}
           </button>
-          <button className="btn" style={{ flex: 1, background: 'var(--down)', borderColor: 'var(--down)', color: 'var(--bg)' }} disabled>
-            Продать
+          <button className="btn" style={{ flex: 1, background: 'var(--down)', borderColor: 'var(--down)', color: 'var(--bg)' }} onClick={() => onTrade('sell')}>
+            {fut ? 'Шорт ▼' : 'Продать'}
           </button>
         </div>
-        <div className="muted" style={{ fontSize: 12, textAlign: 'center', marginTop: 8 }}>
-          Демо-торговля появится в следующем обновлении
+        <div className="muted num" style={{ fontSize: 12, textAlign: 'center', marginTop: 8 }}>
+          Демо-счёт: {acc ? `${fmtNum(acc.balance, 2)} USDT свободно` : '…'}
         </div>
       </div>
     </div>

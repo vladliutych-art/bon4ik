@@ -1,13 +1,26 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { DemoProvider } from './demo/DemoProvider';
+import { LearnProvider } from './learn/LearnProvider';
 import './styles.css';
 import { initTelegram } from './telegram';
 
 initTelegram();
 
+// Рамку фокуса показываем только при управлении с клавиатуры, не после касания.
+window.addEventListener('keydown', (e) => e.key === 'Tab' && document.documentElement.classList.add('kbd'));
+window.addEventListener('pointerdown', () => document.documentElement.classList.remove('kbd'));
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary>
+      <DemoProvider>
+        <LearnProvider>
+          <App />
+        </LearnProvider>
+      </DemoProvider>
+    </ErrorBoundary>
   </StrictMode>,
 );
