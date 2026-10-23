@@ -1,3 +1,5 @@
+import { api, canCallServer } from '../account/api';
+import { RealOrder } from './RealOrder';
 import { useEffect, useMemo, useState } from 'react';
 import { marketCategory, useInstrument, useTicker, type Market } from '../bybit/hooks';
 import { displayBase } from '../catalog';
@@ -35,7 +37,19 @@ const num = (s: string) => {
 };
 const optNum = (s: string) => (s.trim() ? num(s) : undefined);
 
-export function Order({ market, symbol, intent, onBack, onDone, onExtern, onOpenLearn }: Props) {
+// Экран ордера: демо по умолчанию; если подключён ключ Bybit — переключатель на реальный счёт.
+export function Order(props: Props) {
+  const [real, setReal] = useState<{ connected: boolean; readOnly?: boolean } | null>(null);
+  const [mode, setMode] = useState<'demo' | 'real'>('demo');
+  useEffect(() => {
+    if (canCallServer) api<{ connected: boolean; readOnly?: boolean }>('real').then(setReal, () => {});
+  }, []);
+  const can = !!real?.connected && !real.readOnly && props.market !== 'stocks';
+  if (mode === 'real' && can) return <RealOrder market={props.market} symbol={props.symbol} intent={props.intent} onBack={props.onBack} onDone={props.onDone} onSwitch={() => setMode('demo')} />;
+  return <DemoOrder {...props} onSwitch={can ? () => setMode('real') : undefined} />;
+}
+
+function DemoOrder({ market, symbol, intent, onBack, onDone, onExtern, onOpenLearn, onSwitch }: Props & { onSwitch?(): void }) {
   const fut = market === 'fut';
   const category = marketCategory[market];
   const inst = useInstrument(category, symbol);
@@ -216,7 +230,17 @@ export function Order({ market, symbol, intent, onBack, onDone, onExtern, onOpen
         onBack={onBack}
         title={`${shown}/USDT · ${fut ? 'фьючерс' : market === 'stocks' ? 'акция' : 'спот'}`}
         subtitle={last ? <span className="num">{fmtNum(last, dp)} USDT</span> : 'загружаем цену…'}
-        right={<span className="pill-demo" style={{ marginRight: 12 }}>ДЕМО</span>}
+        right={
+          onSwitch ? (
+            <button className="pill-demo" style={{ marginRight: 12, border: 0, cursor: 'pointer' }} onClick={onSwitch} aria-label="Переключить на реальный счёт">
+              ДЕМО ⇄ РЕАЛ
+            </button>
+          ) : (
+            <span className="pill-demo" style={{ marginRight: 12 }}>
+              ДЕМО
+            </span>
+          )
+        }
       />
 
       <div className="scroll or-body">

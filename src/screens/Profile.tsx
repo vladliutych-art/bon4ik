@@ -22,10 +22,11 @@ interface Props {
   onOpenUid(): void;
   onOpenAdmin(): void;
   onOpenRating(): void;
+  onOpenReal(): void;
   owner: OwnerActions;
 }
 
-export function Profile({ onOpenGuide, onOpenUid, onOpenAdmin, onOpenRating, owner }: Props) {
+export function Profile({ onOpenGuide, onOpenUid, onOpenAdmin, onOpenRating, onOpenReal, owner }: Props) {
   const name = getUserName();
   const full = useFullAccess();
   const { me, partner } = useAccount();
@@ -87,6 +88,14 @@ export function Profile({ onOpenGuide, onOpenUid, onOpenAdmin, onOpenRating, own
             </button>
           </section>
         )}
+
+        <section className="card pf-section pf-real" aria-label="Реальный счёт">
+          <h2 className="pf-h">💰 Реальный счёт Bybit</h2>
+          <p className="pf-p">Подключите API-ключ Bybit, чтобы видеть настоящий баланс и торговать реальными деньгами с защитными лимитами.</p>
+          <button className="btn btn-block" style={{ height: 44 }} onClick={onOpenReal}>
+            Открыть реальный счёт
+          </button>
+        </section>
 
         <Invite />
 

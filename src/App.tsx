@@ -35,6 +35,7 @@ const UidScreen = named(() => import('./screens/UidScreen'), 'UidScreen');
 const Mistakes = named(() => import('./screens/Mistakes'), 'Mistakes');
 const Crashes = named(() => import('./screens/Crashes'), 'Crashes');
 const CrashScreen = named(() => import('./screens/Crashes'), 'CrashScreen');
+const RealAccount = named(() => import('./screens/RealAccount'), 'RealAccount');
 const Rating = named(() => import('./screens/Rating'), 'Rating');
 const Replay = named(() => import('./screens/Replay'), 'Replay');
 const Order = named(() => import('./screens/Order'), 'Order');
@@ -58,6 +59,7 @@ export type Route =
   | { name: 'mistakes' }
   | { name: 'replay' }
   | { name: 'rating' }
+  | { name: 'real' }
   | { name: 'admin' };
 
 export interface Nav {
@@ -240,6 +242,7 @@ export function App() {
       {route.name === 'mistakes' && <Mistakes onBack={nav.back} />}
       {route.name === 'replay' && <Replay onBack={nav.back} />}
       {route.name === 'rating' && <Rating onBack={nav.back} />}
+      {route.name === 'real' && <RealAccount onBack={nav.back} />}
       {route.name === 'asset' && (
         <Asset
           onCoin={(market, symbol) => nav.push({ name: 'asset', market, symbol })}
@@ -324,6 +327,7 @@ export function App() {
               onOpenUid={() => nav.push({ name: 'uid' })}
               onOpenAdmin={() => nav.push({ name: 'admin' })}
               onOpenRating={() => nav.push({ name: 'rating' })}
+              onOpenReal={() => nav.push({ name: 'real' })}
               owner={{
                 showSplash: () => setSplash(true),
                 showOnboarding: () => {

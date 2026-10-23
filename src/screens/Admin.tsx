@@ -38,6 +38,7 @@ interface Data {
   decided: Request[];
   broadcasts: { id: number; kind: string; text: string; created_at: string; sent: number; failed: number }[];
   funnel: { id: string; label: string; n: number }[];
+  real: { on: boolean; keys: number };
   errors: { msg: string; count: number; users: number; last: string; screen: string | null; platform: string | null; stack: string | null }[];
 }
 
@@ -101,6 +102,7 @@ export function Admin({ onBack }: { onBack(): void }) {
         {data && tab === 'requests' && <Requests data={data} byId={byId} onChanged={load} />}
         {data && tab === 'users' && (
           <>
+            <RealSwitch real={data.real} onChanged={load} />
             <Funnel steps={data.funnel} />
             <Users users={data.users} />
           </>
@@ -167,6 +169,27 @@ function Requests({ data, byId, onChanged }: { data: Data; byId: Map<number, Use
         </div>
       ))}
     </>
+  );
+}
+
+// Общий выключатель реальной торговли: на случай сбоя у нас или на бирже.
+function RealSwitch({ real, onChanged }: { real: Data['real']; onChanged(): void }) {
+  const toggle = async () => {
+    const on = !real.on;
+    if (!(await confirmDialog(on ? 'Включить реальную торговлю для всех?' : 'Выключить реальную торговлю для всех? Новые ордера, закрытие и перенос стопов в BON4IK станут недоступны — только в приложении Bybit.'))) return;
+    await api('admin', { action: 'real', on }).catch(() => {});
+    onChanged();
+  };
+  return (
+    <section className="card pf-section" aria-label="Реальная торговля">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+        <b>💰 Реальная торговля: {real.on ? 'включена' : 'выключена'}</b>
+        <button className={`btn ${real.on ? '' : 'btn-accent'}`} style={{ height: 36, fontSize: 13 }} onClick={toggle}>
+          {real.on ? 'Выключить' : 'Включить'}
+        </button>
+      </div>
+      <small className="muted">Подключено ключей: {real.keys}. Суммы на счетах пользователей здесь не видны.</small>
+    </section>
   );
 }
 

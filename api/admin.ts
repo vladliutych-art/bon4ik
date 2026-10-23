@@ -17,7 +17,7 @@ export async function GET(req: Request): Promise<Response> {
   if (!u) return fail(403, 'Только для владельца');
   try {
     const since = new Date(Date.now() - 30 * 86400e3).toISOString();
-    const [users, pending, decided, broadcasts, errors] = await Promise.all([
+    const [users, pending, decided, broadcasts, errors, keys, setting] = await Promise.all([
       db<UserRow[]>('users?order=last_seen.desc&limit=300'),
       db<UidRequestRow[]>('uid_requests?status=eq.pending&order=created_at'),
       db<UidRequestRow[]>('uid_requests?status=neq.pending&order=decided_at.desc&limit=20'),
@@ -27,7 +27,11 @@ export async function GET(req: Request): Promise<Response> {
       db<{ msg: string; stack: string | null; screen: string | null; platform: string | null; tg_id: number | null; created_at: string }[]>(
         `client_errors?select=msg,stack,screen,platform,tg_id,created_at&created_at=gte.${since}&order=created_at.desc&limit=500`,
       ),
+      db<{ tg_id: number }[]>('api_keys?select=tg_id'),
+      db<{ value: { on: boolean } }[]>('app_settings?key=eq.real_trading'),
     ]);
+    // Реальная торговля: только число ключей и выключатель — суммы на счетах владельцу не видны.
+    const real = { on: setting[0]?.value?.on !== false, keys: keys.length };
     // Ошибки за 30 дней, сгруппированные по тексту.
     const groups = new Map<string, { msg: string; count: number; users: Set<number>; last: string; screen: string | null; platform: string | null; stack: string | null }>();
     for (const e of errors) {
@@ -53,14 +57,14 @@ export async function GET(req: Request): Promise<Response> {
       partners: users.filter((x) => x.uid_status === 'approved').length,
       reachable: users.filter((x) => x.can_write).length,
     };
-    return json({ stats, users, pending, decided, broadcasts, funnel, errors: errorList });
+    return json({ stats, users, pending, decided, broadcasts, funnel, errors: errorList, real });
   } catch (e) {
     console.error(e);
     return fail(500, 'Сервер недоступен');
   }
 }
 
-type Body = { action: 'decide'; id?: number; ok?: boolean } | { action: 'broadcast'; text?: string; test?: boolean };
+type Body = { action: 'decide'; id?: number; ok?: boolean } | { action: 'broadcast'; text?: string; test?: boolean } | { action: 'real'; on?: boolean };
 
 export async function POST(req: Request): Promise<Response> {
   const u = owner(req);
@@ -68,6 +72,12 @@ export async function POST(req: Request): Promise<Response> {
   const body = await readJson<Body>(req);
   if (!body) return fail(400, 'Пустой запрос');
   try {
+    if (body.action === 'real') {
+      const on = body.on !== false;
+      await db('app_settings?on_conflict=key', { method: 'POST', body: { key: 'real_trading', value: { on }, updated_at: new Date().toISOString() }, prefer: 'resolution=merge-duplicates' });
+      await db('real_audit', { method: 'POST', body: { tg_id: u.id, action: on ? 'real_on' : 'real_off', detail: {} } });
+      return json({ on });
+    }
     if (body.action === 'decide') {
       const r = await decideUid(Number(body.id), !!body.ok);
       if (!r.request) return fail(404, 'Заявка не найдена');

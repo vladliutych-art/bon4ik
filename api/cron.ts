@@ -3,6 +3,7 @@
 import { loadCalendar } from './calendar.js';
 import { runPriceAlerts } from './_lib/alerts.js';
 import { runDemoWatch } from './_lib/demo.js';
+import { runRealWatch } from './_lib/realwatch.js';
 import { db, inList, type ReminderRow, type UserRow } from './_lib/db.js';
 import { fail, json } from './_lib/http.js';
 import { sendMany, sendTo } from './_lib/send.js';
@@ -21,11 +22,14 @@ export async function GET(req: Request): Promise<Response> {
   const out: Record<string, unknown> = {};
   try {
     if (new URL(req.url).searchParams.has('demo')) {
-      const [demo, alerts] = await Promise.all([runDemoWatch(), runPriceAlerts()]);
-      return json({ demo, alerts });
+      const [demo, alerts, real] = await Promise.all([runDemoWatch(), runPriceAlerts(), runRealWatch().catch((e) => ({ error: String(e) }))]);
+      return json({ demo, alerts, real });
     }
     out.reminders = await sendReminders();
-    if (new URL(req.url).searchParams.has('digest')) out.digest = await sendDigest();
+    if (new URL(req.url).searchParams.has('digest')) {
+      out.digest = await sendDigest();
+      out.keys = await warnKeyExpiry();
+    }
   } catch (e) {
     console.error(e);
     return fail(500, String(e));
@@ -50,6 +54,28 @@ async function sendReminders() {
 
 const minskDay = (t: number) => new Date(t).toLocaleDateString('en-CA', { timeZone: MINSK });
 const minskTime = (t: number) => new Date(t).toLocaleTimeString('ru-RU', { timeZone: MINSK, hour: '2-digit', minute: '2-digit' });
+
+// Ключи Bybit без привязки к IP отключаются через 90 дней: за 7 дней напоминаем заменить.
+async function warnKeyExpiry() {
+  const soon = new Date(Date.now() + 7 * 86400e3).toISOString();
+  const rows = await db<{ tg_id: number; last4: string; expires_at: string }[]>(
+    `api_keys?select=tg_id,last4,expires_at&expires_at=lte.${soon}&expiry_warned_at=is.null`,
+  );
+  for (const r of rows) {
+    const days = Math.max(0, Math.ceil((Date.parse(r.expires_at) - Date.now()) / 86400e3));
+    await sendTo(
+      r.tg_id,
+      `🔑 <b>API-ключ Bybit …${r.last4} скоро перестанет работать</b>
+
+Осталось дней: ${days}. Bybit сам отключает ключи без привязки к IP через 90 дней.
+
+Создай новый ключ (только «Торговля», без «Вывода») и подключи его в Профиле → «Реальный счёт».`,
+      openAppButton(),
+    );
+    await db(`api_keys?tg_id=eq.${r.tg_id}`, { method: 'PATCH', body: { expiry_warned_at: new Date().toISOString() } });
+  }
+  return { warned: rows.length };
+}
 
 // По понедельникам — победители прошлой недели в рейтинге (если участников хотя бы двое).
 async function weeklyWinners() {
