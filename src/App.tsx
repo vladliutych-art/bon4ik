@@ -35,6 +35,7 @@ const UidScreen = named(() => import('./screens/UidScreen'), 'UidScreen');
 const Mistakes = named(() => import('./screens/Mistakes'), 'Mistakes');
 const Crashes = named(() => import('./screens/Crashes'), 'Crashes');
 const CrashScreen = named(() => import('./screens/Crashes'), 'CrashScreen');
+const MyMistakes = named(() => import('./screens/MyMistakes'), 'MyMistakes');
 const RealAccount = named(() => import('./screens/RealAccount'), 'RealAccount');
 const Rating = named(() => import('./screens/Rating'), 'Rating');
 const Replay = named(() => import('./screens/Replay'), 'Replay');
@@ -60,6 +61,7 @@ export type Route =
   | { name: 'replay' }
   | { name: 'rating' }
   | { name: 'real' }
+  | { name: 'mymistakes'; sourceId: string }
   | { name: 'admin' };
 
 export interface Nav {
@@ -243,6 +245,7 @@ export function App() {
       {route.name === 'replay' && <Replay onBack={nav.back} />}
       {route.name === 'rating' && <Rating onBack={nav.back} />}
       {route.name === 'real' && <RealAccount onBack={nav.back} />}
+      {route.name === 'mymistakes' && <MyMistakes sourceId={route.sourceId} onBack={nav.back} />}
       {route.name === 'asset' && (
         <Asset
           onCoin={(market, symbol) => nav.push({ name: 'asset', market, symbol })}
@@ -319,6 +322,7 @@ export function App() {
               onGo={practiceGo}
               onReplay={() => nav.push({ name: 'replay' })}
               onRating={() => nav.push({ name: 'rating' })}
+              onMyMistakes={(sourceId) => nav.push({ name: 'mymistakes', sourceId })}
             />
           )}
           {tab === 'profile' && (

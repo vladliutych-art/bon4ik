@@ -25,6 +25,7 @@ interface Props {
   onGo(go: PracticeGo): void;
   onReplay(): void;
   onRating(): void;
+  onMyMistakes(sourceId: string): void;
 }
 
 type Next =
@@ -201,6 +202,13 @@ export function Learn(p: Props) {
                                   : `${l.minutes} мин · ${l.summary}`
                           }
                           onClick={() => p.onLesson(l.id)}
+                          extra={
+                            state.mistakes[l.id] ? (
+                              <button className="pa-extern" onClick={() => p.onMyMistakes(l.id)}>
+                                Мои ошибки · {state.mistakes[l.id][1].length}
+                              </button>
+                            ) : null
+                          }
                         />
                       );
                     })}
@@ -211,11 +219,18 @@ export function Learn(p: Props) {
                       sub={exam?.passed ? `Сдан: ${exam.best}%` : `${m.exam.take} вопросов · проходной 80%`}
                       onClick={() => p.onExam(m.id, false)}
                       extra={
-                        !exam?.passed && !requiredLessons(m).every((l) => state.lessons[l.id]) ? (
-                          <button className="pa-extern" onClick={() => p.onExam(m.id, true)}>
-                            Уже знаю — экстерном
-                          </button>
-                        ) : null
+                        <>
+                          {!exam?.passed && !requiredLessons(m).every((l) => state.lessons[l.id]) && (
+                            <button className="pa-extern" onClick={() => p.onExam(m.id, true)}>
+                              Уже знаю — экстерном
+                            </button>
+                          )}
+                          {state.mistakes[`exam:${m.id}`] && (
+                            <button className="pa-extern" onClick={() => p.onMyMistakes(`exam:${m.id}`)}>
+                              Мои ошибки на экзамене · {state.mistakes[`exam:${m.id}`][1].length}
+                            </button>
+                          )}
+                        </>
                       }
                     />
                   </>

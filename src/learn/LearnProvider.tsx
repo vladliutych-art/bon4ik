@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isOwner, useFullAccess } from '../access';
 import { storageGet, storageSet } from '../telegram';
-import { COURSE, findLesson, loadCourse, requiredLessons } from './content';
+import { COURSE, findLesson, findQuestion, loadCourse, requiredLessons } from './content';
 import { DAILY_XP, dailyDay, dailyTask, dayStart } from './daily';
 import { practiceDone } from './practice';
 import { onTrack, track, type StampedEvent } from './track';
@@ -39,15 +39,18 @@ interface State {
   crashes: string[]; // изученные разборы обвалов
   review: Record<string, [box: number, dueDay: number]>; // тренировка ошибок: вопрос → ступень и день повтора
   daily: number; // день (по Минску), когда последнее задание дня выполнено
+  // Разбор ошибок последней попытки: урок или экзамен → [когда, [вопрос, мой вариант в исходном порядке][]]
+  mistakes: Record<string, [at: number, items: [qid: string, picked: number][]]>;
 }
 
-const EMPTY: State = { academy: null, xp: 0, streak: { day: '', n: 0 }, lessons: {}, practice: {}, exams: {}, events: [], notes: {}, crashes: [], review: {}, daily: 0 };
+const EMPTY: State = { academy: null, xp: 0, streak: { day: '', n: 0 }, lessons: {}, practice: {}, exams: {}, events: [], notes: {}, crashes: [], review: {}, daily: 0, mistakes: {} };
 
-const KEYS = { main: 'learn_main', lessons: 'learn_lessons', events: 'learn_events', notes: 'journal', review: 'learn_review' };
+const KEYS = { main: 'learn_main', lessons: 'learn_lessons', events: 'learn_events', notes: 'journal', review: 'learn_review', mistakes: 'learn_mistakes' };
 
 // Тренировка ошибок: ошибка → повтор через 1 день; верно → через 3, потом через 7; ещё раз верно — выучено.
 const REVIEW_DAYS = [1, 3, 7];
 const MAX_REVIEW = 150;
+const MAX_MISTAKES_JSON = 3800;
 const dayNo = (t = Date.now()) => Math.floor(t / 86400e3);
 export const reviewDue = (r: State['review']) => Object.keys(r).filter((id) => r[id][1] <= dayNo());
 const MAX_EVENTS = 40;
@@ -80,6 +83,8 @@ interface LearnContext {
   addXp(n: number): void;
   // Ответы с первой попытки: из уроков и экзаменов ('learn') или из самой тренировки ('review').
   recordAnswers(results: { id: string; ok: boolean }[], source: 'learn' | 'review'): void;
+  // Сохранить разбор ошибок попытки (урок 'm1-l1' или экзамен 'exam:m1'). Без ошибок — разбор удаляется.
+  saveMistakes(sourceId: string, results: { id: string; ok: boolean; picked: string }[]): void;
   moduleOpen(moduleId: string): boolean; // бонусные модули — только с полным доступом
   // Доступы (с учётом режима академии и владельца)
   lessonOpen(lessonId: string): boolean;
@@ -105,7 +110,7 @@ export function LearnProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (loaded.current) return;
     loaded.current = true;
-    Promise.all([loadCourse(), storageGet(KEYS.main), storageGet(KEYS.lessons), storageGet(KEYS.events), storageGet(KEYS.notes), storageGet(KEYS.review)]).then(([, main, lessons, events, notes, review]) => {
+    Promise.all([loadCourse(), storageGet(KEYS.main), storageGet(KEYS.lessons), storageGet(KEYS.events), storageGet(KEYS.notes), storageGet(KEYS.review), storageGet(KEYS.mistakes)]).then(([, main, lessons, events, notes, review, mistakes]) => {
       const parse = <T,>(s: string | null, fallback: T): T => {
         try {
           return s ? (JSON.parse(s) as T) : fallback;
@@ -121,6 +126,7 @@ export function LearnProvider({ children }: { children: ReactNode }) {
         events: [...parse<StampedEvent[]>(events, []), ...cur.events].slice(-MAX_EVENTS),
         notes: parse(notes, {}),
         review: parse(review, {}),
+        mistakes: parse(mistakes, {}),
       }));
       setReady(true);
     });
@@ -138,6 +144,7 @@ export function LearnProvider({ children }: { children: ReactNode }) {
       storageSet(KEYS.events, JSON.stringify(state.events));
       storageSet(KEYS.notes, JSON.stringify(state.notes));
       storageSet(KEYS.review, JSON.stringify(state.review));
+      storageSet(KEYS.mistakes, JSON.stringify(state.mistakes));
     }, 400);
   }, [state, ready]);
 
@@ -203,6 +210,21 @@ export function LearnProvider({ children }: { children: ReactNode }) {
 
   const addXp = useCallback((n: number) => setState((s) => ({ ...s, xp: s.xp + n })), []);
 
+  const saveMistakes = useCallback((sourceId: string, results: { id: string; ok: boolean; picked: string }[]) => {
+    const items: [string, number][] = results
+      .filter((r) => !r.ok)
+      .map((r) => [r.id, findQuestion(r.id)?.options.indexOf(r.picked) ?? -1]);
+    setState((s) => {
+      const mistakes = { ...s.mistakes };
+      if (items.length) mistakes[sourceId] = [Date.now(), items];
+      else delete mistakes[sourceId];
+      // Лимит хранилища Telegram — 4 КБ на ключ: старые разборы уходят первыми.
+      const ids = Object.keys(mistakes).sort((a, b) => mistakes[b][0] - mistakes[a][0]);
+      while (ids.length && JSON.stringify(mistakes).length > MAX_MISTAKES_JSON) delete mistakes[ids.pop()!];
+      return { ...s, mistakes };
+    });
+  }, []);
+
   const recordAnswers = useCallback((results: { id: string; ok: boolean }[], source: 'learn' | 'review') => {
     setState((s) => {
       const review = { ...s.review };
@@ -260,8 +282,8 @@ export function LearnProvider({ children }: { children: ReactNode }) {
     };
     const riskModule = COURSE.find((m) => m.unlocks === 'futures');
     const futuresOpen = !academyOn || !riskModule || !!state.exams[riskModule.id]?.passed;
-    return { academyOn, state, ready, setAcademy, startPractice, completeLesson, recordExam, setNote, markCrash, addXp, recordAnswers, moduleOpen, lessonOpen, examOpen, retakeIn, futuresOpen };
-  }, [state, ready, academyOn, fullAccess, setAcademy, startPractice, completeLesson, recordExam, setNote, markCrash, addXp, recordAnswers]);
+    return { academyOn, state, ready, setAcademy, startPractice, completeLesson, recordExam, setNote, markCrash, addXp, recordAnswers, saveMistakes, moduleOpen, lessonOpen, examOpen, retakeIn, futuresOpen };
+  }, [state, ready, academyOn, fullAccess, setAcademy, startPractice, completeLesson, recordExam, setNote, markCrash, addXp, recordAnswers, saveMistakes]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

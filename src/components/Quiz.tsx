@@ -5,6 +5,7 @@ import type { Question } from '../learn/types';
 import { haptic, hapticNotify } from '../telegram';
 import { CardView } from './CardView';
 import { Icon } from './Icon';
+import { MistakeList } from './MistakeList';
 import './quiz.css';
 
 const MAX_TRIES = 3;
@@ -18,10 +19,10 @@ interface Props {
   // Все ошибки исправлены (или их не было).
   onComplete(): void;
   // Какие вопросы отвечены верно с первой попытки — для тренировки ошибок.
-  onAnswered?(results: { id: string; ok: boolean }[]): void;
+  onAnswered?(results: { id: string; ok: boolean; picked: string }[]): void;
 }
 
-type Phase = 'answer' | 'result' | 'fix' | 'done';
+type Phase = 'answer' | 'result' | 'fix' | 'review' | 'done';
 
 // Тест без подсказок: сначала все ответы, потом путь к ошибкам, потом исправление.
 export function Quiz({ questions, mode, passPct = 80, onScored, onComplete, onAnswered }: Props) {
@@ -53,7 +54,7 @@ export function Quiz({ questions, mode, passPct = 80, onScored, onComplete, onAn
       const pct = Math.round(((questions.length - w) / questions.length) * 100);
       hapticNotify(mode === 'exam' ? (pct >= passPct ? 'success' : 'error') : w ? 'warning' : 'success');
       onScored(pct);
-      onAnswered?.(questions.map((q, k) => ({ id: q.id, ok: nextAnswers[k] === q.correct })));
+      onAnswered?.(questions.map((q, k) => ({ id: q.id, ok: nextAnswers[k] === q.correct, picked: q.options[nextAnswers[k]] ?? '' })));
       setPhase('result');
     }
   };
@@ -82,10 +83,7 @@ export function Quiz({ questions, mode, passPct = 80, onScored, onComplete, onAn
     setTries(0);
     setFixState('ask');
     if (fixI + 1 < wrong.length) setFixI(fixI + 1);
-    else {
-      setPhase('done');
-      onComplete();
-    }
+    else setPhase('review');
   };
 
   const keyToggle = isOwner && (
@@ -173,6 +171,9 @@ export function Quiz({ questions, mode, passPct = 80, onScored, onComplete, onAn
         {wrong.length === 0 ? (
           <>
             <p className="qz-lead">Без единой ошибки. Отличная работа!</p>
+            <button className="btn btn-block" onClick={() => setPhase('review')}>
+              Посмотреть ответы с объяснениями
+            </button>
             <button
               className="btn btn-accent btn-block"
               onClick={() => {
@@ -214,6 +215,30 @@ export function Quiz({ questions, mode, passPct = 80, onScored, onComplete, onAn
     );
   }
 
+  if (phase === 'review') {
+    // Итог: все ошибки разом — мой первый ответ, правильный и почему.
+    return (
+      <div className="qz">
+        <h3 className="qz-sub">Разбор ответов</h3>
+        <p className="qz-lead">
+          {wrong.length ? 'Сначала ошибки: мой первый ответ, правильный и почему. Ниже — верные ответы с объяснениями.' : 'Все ответы верные — вот почему.'}{' '}
+          {wrong.length > 0 && 'Разбор ошибок сохранится — его можно открыть позже на вкладке «Обучение».'}
+        </p>
+        <MistakeList
+          items={[...wrong, ...questions.filter((q) => !wrong.includes(q))].map((q) => ({ q, picked: q.options[answers[questions.indexOf(q)]] ?? null }))}
+        />
+        <button
+          className="btn btn-accent btn-block"
+          onClick={() => {
+            setPhase('done');
+            onComplete();
+          }}
+        >
+          Продолжить
+        </button>
+      </div>
+    );
+  }
   if (phase === 'fix') {
     const q = wrong[fixI];
     return (

@@ -15,7 +15,7 @@ interface Props {
 
 export function ExamScreen({ moduleId, extern = false, onBack }: Props) {
   const module = findModule(moduleId);
-  const { state, recordExam, retakeIn, recordAnswers } = useLearn();
+  const { state, recordExam, retakeIn, recordAnswers, saveMistakes } = useLearn();
   const [attempt, setAttempt] = useState(0);
   const [started, setStarted] = useState(false);
   const [score, setScore] = useState<number | null>(null);
@@ -91,7 +91,10 @@ export function ExamScreen({ moduleId, extern = false, onBack }: Props) {
               recordExam(moduleId, pct, extern);
             }}
             onComplete={() => setFixed(true)}
-            onAnswered={(r) => recordAnswers(r, 'learn')}
+            onAnswered={(r) => {
+              recordAnswers(r, 'learn');
+              saveMistakes(`exam:${moduleId}`, r);
+            }}
           />
         ) : (
           <div className="ls-done">
