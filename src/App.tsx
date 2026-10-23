@@ -1,35 +1,43 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
 import type { Market } from './bybit/hooks';
 import { AcademyAsk } from './components/AcademyAsk';
 import type { PracticeGo } from './learn/types';
-import { Calculator } from './screens/Calculator';
-import { CrashScreen, Crashes } from './screens/Crashes';
-import { FindLevel } from './screens/FindLevel';
-import { WhatNext } from './screens/WhatNext';
-import { ExamScreen } from './screens/ExamScreen';
-import { Journal } from './screens/Journal';
 import { Learn } from './screens/Learn';
 import { News } from './screens/News';
-import { ReadMoney } from './screens/ReadMoney';
 import { useLearn } from './learn/LearnProvider';
 import { onTrack } from './learn/track';
 import { TOOLS_TOUR, TOUR } from './tour/steps';
 import { ReviewSheet } from './components/ReviewSheet';
 import { useReview } from './review/ReviewProvider';
 import { Tour } from './tour/Tour';
-import { LessonScreen } from './screens/LessonScreen';
 import { BottomNav, type Tab } from './components/BottomNav';
-import { Asset } from './screens/Asset';
 import { Markets } from './screens/Markets';
 import { Onboarding } from './screens/Onboarding';
-import { Order, type OrderIntent } from './screens/Order';
+import type { OrderIntent } from './screens/Order';
 import { Profile } from './screens/Profile';
-import { RefGuide } from './screens/RefGuide';
-import { Admin } from './screens/Admin';
-import { UidScreen } from './screens/UidScreen';
-import { Mistakes } from './screens/Mistakes';
 import { Splash } from './screens/Splash';
 import { setBackButton, storageGet, storageSet } from './telegram';
+import { setErrorScreen } from './errors';
+
+// Экраны, которые не нужны на старте, грузятся отдельными частями при первом открытии.
+const named = <T, K extends keyof T>(load: () => Promise<T>, name: K) => lazy(() => load().then((m) => ({ default: m[name] as Extract<T[K], ComponentType<any>> }))); // eslint-disable-line @typescript-eslint/no-explicit-any
+const Calculator = named(() => import('./screens/Calculator'), 'Calculator');
+const FindLevel = named(() => import('./screens/FindLevel'), 'FindLevel');
+const WhatNext = named(() => import('./screens/WhatNext'), 'WhatNext');
+const ExamScreen = named(() => import('./screens/ExamScreen'), 'ExamScreen');
+const Journal = named(() => import('./screens/Journal'), 'Journal');
+const ReadMoney = named(() => import('./screens/ReadMoney'), 'ReadMoney');
+const LessonScreen = named(() => import('./screens/LessonScreen'), 'LessonScreen');
+const Asset = named(() => import('./screens/Asset'), 'Asset');
+const RefGuide = named(() => import('./screens/RefGuide'), 'RefGuide');
+const Admin = named(() => import('./screens/Admin'), 'Admin');
+const UidScreen = named(() => import('./screens/UidScreen'), 'UidScreen');
+const Mistakes = named(() => import('./screens/Mistakes'), 'Mistakes');
+const Crashes = named(() => import('./screens/Crashes'), 'Crashes');
+const CrashScreen = named(() => import('./screens/Crashes'), 'CrashScreen');
+const Rating = named(() => import('./screens/Rating'), 'Rating');
+const Replay = named(() => import('./screens/Replay'), 'Replay');
+const Order = named(() => import('./screens/Order'), 'Order');
 
 export type Route =
   | { name: 'onboarding' }
@@ -48,6 +56,8 @@ export type Route =
   | { name: 'journal' }
   | { name: 'uid' }
   | { name: 'mistakes' }
+  | { name: 'replay' }
+  | { name: 'rating' }
   | { name: 'admin' };
 
 export interface Nav {
@@ -190,6 +200,7 @@ export function App() {
   useEffect(() => {
     if (!onAsset && tourStep !== null && kindRef.current === 'tools') endTour(false);
   }, [onAsset, tourStep, endTour]);
+  useEffect(() => setErrorScreen(route ? (route.name === 'tabs' ? tab : route.name) : 'start'), [route, tab]);
   const canGoBack = !!stack && stack.length > 1;
   useEffect(() => setBackButton(canGoBack ? nav.back : null), [canGoBack, nav.back]);
 
@@ -197,6 +208,7 @@ export function App() {
 
   return (
     <div className={route.name === 'onboarding' ? 'app app--wide' : 'app'}>
+      <Suspense fallback={<div className="screen"><div className="state">Загружаем…</div></div>}>
       {route.name === 'onboarding' && <Onboarding onDone={finishOnboarding} />}
       {tourStep !== null && route.name !== 'onboarding' && (
         <Tour
@@ -226,6 +238,8 @@ export function App() {
       {route.name === 'uid' && <UidScreen onBack={nav.back} onGuide={() => nav.push({ name: 'refguide' })} />}
       {route.name === 'admin' && <Admin onBack={nav.back} />}
       {route.name === 'mistakes' && <Mistakes onBack={nav.back} />}
+      {route.name === 'replay' && <Replay onBack={nav.back} />}
+      {route.name === 'rating' && <Rating onBack={nav.back} />}
       {route.name === 'asset' && (
         <Asset
           onCoin={(market, symbol) => nav.push({ name: 'asset', market, symbol })}
@@ -300,6 +314,8 @@ export function App() {
               onJournal={() => nav.push({ name: 'journal' })}
               onMistakes={() => nav.push({ name: 'mistakes' })}
               onGo={practiceGo}
+              onReplay={() => nav.push({ name: 'replay' })}
+              onRating={() => nav.push({ name: 'rating' })}
             />
           )}
           {tab === 'profile' && (
@@ -307,6 +323,7 @@ export function App() {
               onOpenGuide={() => nav.push({ name: 'refguide' })}
               onOpenUid={() => nav.push({ name: 'uid' })}
               onOpenAdmin={() => nav.push({ name: 'admin' })}
+              onOpenRating={() => nav.push({ name: 'rating' })}
               owner={{
                 showSplash: () => setSplash(true),
                 showOnboarding: () => {
@@ -324,6 +341,7 @@ export function App() {
           <AcademyAsk onLearn={startTour} />
         </>
       )}
+      </Suspense>
     </div>
   );
 }

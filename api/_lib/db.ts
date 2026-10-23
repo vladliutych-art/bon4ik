@@ -16,6 +16,19 @@ export interface UserRow {
   uid: string | null;
   uid_status: 'none' | 'pending' | 'approved' | 'rejected';
   bonus_at: string | null;
+  milestones: Record<string, string>; // шаг воронки → когда впервые пройден
+  rating: boolean;
+  pnl: number | null;
+  week_no: number | null;
+  week_xp0: number | null;
+  week_pnl0: number | null;
+  week_eq0: number | null;
+  last_week_no: number | null;
+  last_week_xp: number | null;
+  last_week_ret: number | null;
+  referred_by: number | null;
+  ref_bonus_at: string | null;
+  xp_pending: number;
 }
 
 export interface UidRequestRow {

@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react';
+import { reportError } from '../errors';
 
 // Если экран упал из-за непредвиденной ошибки — показываем понятный экран вместо пустоты.
 export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -10,6 +11,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
 
   componentDidCatch(error: unknown) {
     console.error('BON4IK: ошибка экрана', error);
+    reportError(error);
   }
 
   render() {

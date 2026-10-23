@@ -205,3 +205,15 @@
 .ln-daily b { font-size: 15px; }
 .ln-daily p { margin: 0; font-size: 13px; line-height: 1.45; color: #c9ced6; }
 .ln-daily .btn { margin-top: 4px; }
+
+/* Реплей рынка */
+.rp-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; padding-right: 8px; }
+.rp-controls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding-right: 8px; }
+.rp-controls .btn { height: 38px; font-size: 13px; padding: 0 12px; }
+.rp-msg { margin-right: 8px; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); font-size: 13px; line-height: 1.4; }
+
+/* Рейтинг недели */
+.rt-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); font-size: 14px; }
+.rt-row.is-me { border-color: var(--accent); }
+.rt-place { width: 28px; text-align: center; font-weight: 700; }
+.rt-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

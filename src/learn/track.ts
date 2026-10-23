@@ -33,6 +33,7 @@ export type LearnEvent =
   | { k: 'hint'; id: string } // открыта подсказка «?» к инструменту
   | { k: 'scan' } // открыт сканер рынка
   | { k: 'review'; n: number } // пройдена тренировка ошибок (n вопросов)
+  | { k: 'replay' } // завершён реплей рынка
   | { k: 'trade'; d: TradeInfo };
 
 export type StampedEvent = LearnEvent & { at: number };

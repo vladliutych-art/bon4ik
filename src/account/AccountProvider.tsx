@@ -17,6 +17,9 @@ export interface Me {
   owner: boolean;
   reminders: string[];
   alerts: PriceAlert[];
+  rating: boolean;
+  xpPending: number;
+  invite: { link: string; invited: number; learning: number; xp: number };
 }
 
 export interface PriceAlert {
@@ -42,6 +45,7 @@ interface AccountContext {
   submitUid(uid: string): Promise<string | null>; // текст ошибки или null
   setDigest(on: boolean): Promise<string | null>;
   setDemoAlerts(on: boolean): Promise<string | null>;
+  setRating(on: boolean): Promise<string | null>;
   toggleReminder(e: RemindEvent): Promise<string | null>;
   allowBot(): Promise<string | null>;
   addAlert(a: Omit<PriceAlert, 'id'>): Promise<string | null>;
@@ -123,7 +127,18 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!me || !ready) return;
     const t = window.setTimeout(() => {
-      api('me', { action: 'sync', xp: state.xp, lessons, equity: eqRef.current ?? undefined, academy: state.academy }).catch(() => {});
+      const a = accRef.current;
+      storageGet('tour_done').then((tour) =>
+        api('me', {
+          action: 'sync',
+          xp: state.xp,
+          lessons,
+          equity: eqRef.current ?? undefined,
+          pnl: a && eqRef.current !== null ? eqRef.current - a.start : undefined,
+          academy: state.academy,
+          steps: { tour: tour === '1', trade: !!a && (a.history.length > 0 || a.positions.length > 0 || a.holdings.length > 0), lesson: lessons > 0, risk: !!state.exams.m3?.passed },
+        }).catch(() => {}),
+      );
     }, 5000);
     return () => window.clearTimeout(t);
   }, [me, ready, state.xp, lessons, state.academy]);
@@ -198,6 +213,32 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     [me, ensureWrite],
   );
   const setDigest = useCallback((on: boolean) => setBotSetting('digest', on), [setBotSetting]);
+  const setRating = useCallback(async (on: boolean) => {
+    setMe((m) => (m ? { ...m, rating: on } : m));
+    try {
+      setMe(await api<Me>('me', { action: 'settings', rating: on }));
+      return null;
+    } catch (e) {
+      return errText(e);
+    }
+  }, []);
+
+  // XP от сервера (бонус за приглашение друга): сначала списываем на сервере, потом начисляем — без двойного бонуса.
+  const claiming = useRef(false);
+  useEffect(() => {
+    const n = me?.xpPending ?? 0;
+    if (!n || !ready || claiming.current) return;
+    claiming.current = true;
+    api<Me>('me', { action: 'claim', n })
+      .then((next) => {
+        addXp(n);
+        setMe(next);
+      })
+      .catch(() => {})
+      .finally(() => {
+        claiming.current = false;
+      });
+  }, [me?.xpPending, ready, addXp]);
   const setDemoAlerts = useCallback(
     (on: boolean) => {
       sentKey.current = null; // после включения сразу отправим копию счёта
@@ -262,5 +303,5 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  return <Ctx.Provider value={{ me, offline, partner, submitUid, setDigest, setDemoAlerts, toggleReminder, allowBot, addAlert, delAlert }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ me, offline, partner, submitUid, setDigest, setDemoAlerts, setRating, toggleReminder, allowBot, addAlert, delAlert }}>{children}</Ctx.Provider>;
 }

@@ -14,7 +14,7 @@ export function auth(req: Request): TgUser | null {
   if (init) return checkInitData(init, process.env.BOT_TOKEN!);
   // Только для npm run dev в браузере (вне Telegram подписи нет). На Vercel BON4IK_DEV не задан.
   const dev = req.headers.get('x-dev-user');
-  if (process.env.BON4IK_DEV === '1' && dev) return { id: Number(dev), first_name: 'Dev' };
+  if (process.env.BON4IK_DEV === '1' && dev) return { id: Number(dev) };
   return null;
 }
 

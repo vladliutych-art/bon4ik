@@ -1,21 +1,21 @@
 import type { Lesson, Module } from '../types';
-import { m1 } from './m1';
-import { m2 } from './m2';
-import { m3 } from './m3';
-import { m4 } from './m4';
-import { m5 } from './m5';
-import { m6 } from './m6';
-import { m7 } from './m7';
-import { m8 } from './m8';
-import { m9 } from './m9';
+// Тексты курса (~0,5 МБ) грузятся отдельным файлом, пока идёт заставка: первый экран открывается быстрее.
+// До загрузки COURSE пуст; LearnProvider считается готовым только после loadCourse().
+export const COURSE: Module[] = [];
+export const ALL_LESSONS: Lesson[] = [];
 
-// Порядок пути: от простого к сложному — фьючерсы ближе к концу, после риска, психологии и анализа.
-export const COURSE: Module[] = [m1, m2, m3, m9, m7, m5, m6, m4, m8];
+let loading: Promise<void> | null = null;
+export function loadCourse() {
+  if (!loading)
+    loading = import('./course').then((c) => {
+      COURSE.push(...c.COURSE);
+      ALL_LESSONS.push(...c.COURSE.flatMap((m) => m.lessons));
+    });
+  return loading;
+}
 
 // Модули, которые ещё пишутся: показываем в программе курса с пометкой «готовится».
 export const UPCOMING: { n: number; title: string; lessons: number; bonus?: boolean }[] = [];
-
-export const ALL_LESSONS: Lesson[] = COURSE.flatMap((m) => m.lessons);
 
 // Уроки, нужные для экзамена главы: бонусные уроки — по желанию и только партнёрам.
 export const requiredLessons = (m: Module) => m.lessons.filter((l) => !l.bonus);

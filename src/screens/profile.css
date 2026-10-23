@@ -63,3 +63,7 @@
 .ad-preview { padding: 12px; border-radius: 14px; background: #17212b; }
 .ad-bubble { padding: 10px 12px; border-radius: 12px 12px 12px 4px; background: #182533; color: #fff; font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ad-bubble-btn { margin-top: 4px; padding: 9px; border-radius: 10px; background: #1f2f3f; color: #6ab3f3; text-align: center; font-size: 13px; font-weight: 600; }
+.ad-funnel { position: relative; display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 8px; font-size: 13px; overflow: hidden; }
+.ad-funnel > span { position: relative; z-index: 1; }
+.ad-funnel i { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(200, 240, 75, 0.14); border-radius: 8px; }
+.ad-stack { margin: 6px 0 0; padding: 8px; border-radius: 8px; background: var(--bg); font-size: 10px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; overflow: auto; }

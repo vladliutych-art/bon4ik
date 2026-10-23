@@ -9,6 +9,8 @@ import { sendMany, sendTo } from './_lib/send.js';
 import { digest, reminder } from './_lib/texts.js';
 import { openAppButton } from './_lib/tg.js';
 import { DAILY_XP, dailyTask } from '../src/learn/daily.js';
+import { lastWeekWinners } from './_lib/rating.js';
+import { esc } from './_lib/tg.js';
 
 const LEAD_MS = 15 * 60e3;
 const STALE_MS = 30 * 60e3; // событие давно прошло (сервер не работал) — не напоминаем
@@ -49,13 +51,32 @@ async function sendReminders() {
 const minskDay = (t: number) => new Date(t).toLocaleDateString('en-CA', { timeZone: MINSK });
 const minskTime = (t: number) => new Date(t).toLocaleTimeString('ru-RU', { timeZone: MINSK, hour: '2-digit', minute: '2-digit' });
 
+// По понедельникам — победители прошлой недели в рейтинге (если участников хотя бы двое).
+async function weeklyWinners() {
+  const weekday = new Date().toLocaleDateString('en-US', { timeZone: MINSK, weekday: 'short' });
+  if (weekday !== 'Mon') return '';
+  const w = await lastWeekWinners().catch(() => null);
+  if (!w || w.participants < 2 || (!w.xp.length && !w.ret.length)) return '';
+  const medal = ['🥇', '🥈', '🥉'];
+  const xp = w.xp.map((r, i) => `${medal[i]} ${esc(r.name)} — +${r.xp} XP`).join('\n');
+  const ret = w.ret.map((r, i) => `${medal[i]} ${esc(r.name)} — ${r.ret >= 0 ? '+' : ''}${r.ret.toFixed(2)}%`).join('\n');
+  return `
+🏆 <b>Итоги недели</b>
+${xp ? `По опыту:
+${xp}
+` : ''}${ret ? `По доходности демо-счёта:
+${ret}
+` : ''}Новая неделя уже началась — рейтинг в приложении.
+`;
+}
+
 async function sendDigest() {
   const day = minskDay(Date.now());
   const events = (await loadCalendar().catch(() => [])).filter((e) => minskDay(e.at) === day);
   const lines = events.map((e) => `${minskTime(e.at)} ${e.impact === 'high' ? '🔴' : '🟠'} ${e.title}${e.forecast ? ` — прогноз ${e.forecast}` : ''}`);
   // Сообщение приходит каждый день: задание дня есть всегда, события — когда они есть.
   const task = dailyTask();
-  const text = digest({ title: task.title, text: task.text, xp: DAILY_XP }, lines);
+  const text = digest({ title: task.title, text: task.text, xp: DAILY_XP }, lines, await weeklyWinners());
   // Одна запись на день: повторный вызов в тот же день ничего не отправит.
   const [row] = await db<{ id: number }[]>('broadcasts?on_conflict=day', {
     method: 'POST',

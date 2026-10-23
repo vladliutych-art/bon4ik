@@ -23,6 +23,8 @@ interface Props {
   onJournal(): void;
   onMistakes(): void;
   onGo(go: PracticeGo): void;
+  onReplay(): void;
+  onRating(): void;
 }
 
 type Next =
@@ -75,6 +77,8 @@ export function Learn(p: Props) {
           : 'Тренируйтесь на демо и в тренажёрах';
 
   const tools: { icon: IconName; title: string; sub: string; tone: string; on(): void }[] = [
+    { icon: 'star', title: 'Рейтинг недели', sub: 'Опыт и доходность', tone: 'ln-tool--money', on: p.onRating },
+    { icon: 'markets', title: 'Реплей рынка', sub: 'Торговля на прошлом', tone: 'ln-tool--next', on: p.onReplay },
     { icon: 'markets', title: 'Калькулятор позиции', sub: 'Объём под риск', tone: '', on: p.onCalculator },
     { icon: 'markets', title: 'Что было дальше?', sub: 'Решение на истории', tone: 'ln-tool--next', on: p.onWhatNext },
     { icon: 'info', title: 'Прочитай деньги', sub: 'ОИ, фандинг, лонги', tone: 'ln-tool--money', on: p.onReadMoney },

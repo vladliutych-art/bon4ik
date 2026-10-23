@@ -6,7 +6,7 @@ import { Portfolio, type PortfolioView } from '../components/Portfolio';
 import { useDemo } from '../demo/DemoProvider';
 import { equity } from '../demo/model';
 import { fmtNum, fmtPct } from '../format';
-import { confirmDialog, getPlatform, getUserId, getUserName, hapticNotify } from '../telegram';
+import { confirmDialog, getPlatform, getUserId, getUserName, hapticNotify, openExternal } from '../telegram';
 import { PARTNER_PERKS } from './UidScreen';
 import '../analysis/analysis.css';
 import './profile.css';
@@ -21,10 +21,11 @@ interface Props {
   onOpenGuide(): void;
   onOpenUid(): void;
   onOpenAdmin(): void;
+  onOpenRating(): void;
   owner: OwnerActions;
 }
 
-export function Profile({ onOpenGuide, onOpenUid, onOpenAdmin, owner }: Props) {
+export function Profile({ onOpenGuide, onOpenUid, onOpenAdmin, onOpenRating, owner }: Props) {
   const name = getUserName();
   const full = useFullAccess();
   const { me, partner } = useAccount();
@@ -87,7 +88,9 @@ export function Profile({ onOpenGuide, onOpenUid, onOpenAdmin, owner }: Props) {
           </section>
         )}
 
-        <BotSettings />
+        <Invite />
+
+        <BotSettings onOpenRating={onOpenRating} />
       </div>
     </div>
   );
@@ -147,8 +150,51 @@ function DemoAccount() {
   );
 }
 
-function BotSettings() {
-  const { me, offline, setDigest, setDemoAlerts, delAlert } = useAccount();
+// «Пригласи друга»: ссылка на бота, бонус обоим после первого урока друга.
+function Invite() {
+  const { me } = useAccount();
+  const [copied, setCopied] = useState(false);
+  if (!me) return null;
+  const { link, invited, learning, xp } = me.invite;
+  const share = () => openExternal(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent('Учусь торговать на реальном рынке без риска — BON4IK. Присоединяйся!')}`);
+  return (
+    <section className="card pf-section" aria-label="Пригласи друга">
+      <h2 className="pf-h">🤝 Пригласи друга</h2>
+      <p className="pf-p">Когда друг придёт по твоей ссылке и пройдёт первый урок, вы оба получите +{xp} XP.</p>
+      <div className="ad-row">
+        <span className="num ad-clip" style={{ fontSize: 12 }}>
+          {link.replace('https://', '')}
+        </span>
+        <span />
+        <button
+          className="pt-action"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(link);
+              setCopied(true);
+              window.setTimeout(() => setCopied(false), 2000);
+            } catch {
+              share();
+            }
+          }}
+        >
+          {copied ? 'Скопировано' : 'Копировать'}
+        </button>
+      </div>
+      <button className="btn btn-accent btn-block" style={{ height: 44 }} onClick={share}>
+        Поделиться в Telegram
+      </button>
+      {invited > 0 && (
+        <small className="muted">
+          Пришло по ссылке: {invited} · начали учиться: {learning}
+        </small>
+      )}
+    </section>
+  );
+}
+
+function BotSettings({ onOpenRating }: { onOpenRating(): void }) {
+  const { me, offline, setDigest, setDemoAlerts, setRating, delAlert } = useAccount();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (offline) return null;
@@ -171,6 +217,18 @@ function BotSettings() {
           <small>В 9:00 по Минску — задание дня и важные события сегодня.</small>
         </span>
         <input type="checkbox" role="switch" checked={!!me?.digest && !!me.canWrite} disabled={!me || busy} onChange={(e) => toggle(setDigest, e.target.checked)} />
+      </label>
+      <label className="pf-switch">
+        <span>
+          Участвовать в рейтинге
+          <small>
+            Имя из Telegram в недельной таблице по опыту и доходности.{' '}
+            <button className="pt-action" style={{ padding: 0 }} onClick={(e) => (e.preventDefault(), onOpenRating())}>
+              Открыть рейтинг
+            </button>
+          </small>
+        </span>
+        <input type="checkbox" role="switch" checked={!!me?.rating} disabled={!me} onChange={(e) => setRating(e.target.checked)} />
       </label>
       <label className="pf-switch">
         <span>

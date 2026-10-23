@@ -4,18 +4,27 @@ import { auth, fail, isOwnerId, json, readJson } from './_lib/http.js';
 import { cleanAlert, MAX_ALERTS, type AlertRow } from './_lib/alerts.js';
 import { cleanSnapshot } from './_lib/demo.js';
 import { submitUid } from './_lib/uid.js';
+import { checkRefBonus, claimPending, inviteStats, REF_XP } from './_lib/invites.js';
+import { leaderboard, rollWeek } from './_lib/rating.js';
+import { bot, esc, OWNER_ID, userLabel } from './_lib/tg.js';
 import type { TgUser } from './_lib/tg.js';
 
 const MAX_REMINDERS = 30;
 
+// Имя обновляем только из настоящих данных Telegram (при локальной разработке его нет).
 const touch = (u: TgUser) =>
-  upsertUser({ tg_id: u.id, username: u.username ?? null, first_name: u.first_name ?? null, last_seen: new Date().toISOString() });
+  upsertUser({
+    tg_id: u.id,
+    ...(u.first_name !== undefined ? { first_name: u.first_name, username: u.username ?? null } : {}),
+    last_seen: new Date().toISOString(),
+  });
 
 async function status(user: UserRow) {
   const now = new Date().toISOString();
-  const [reminders, alerts] = await Promise.all([
+  const [reminders, alerts, invite] = await Promise.all([
     db<Pick<ReminderRow, 'event_id'>[]>(`reminders?select=event_id&tg_id=eq.${user.tg_id}&sent=eq.false&at=gte.${now}`),
     db<AlertRow[]>(`price_alerts?select=id,category,symbol,base,dp,price,dir&tg_id=eq.${user.tg_id}&order=created_at`),
+    inviteStats(user.tg_id),
   ]);
   return {
     uid: user.uid,
@@ -26,6 +35,9 @@ async function status(user: UserRow) {
     owner: isOwnerId(user.tg_id),
     reminders: reminders.map((r) => r.event_id),
     alerts: alerts.map((a) => ({ ...a, price: Number(a.price) })),
+    rating: user.rating,
+    xpPending: user.xp_pending ?? 0,
+    invite: { ...invite, xp: REF_XP },
   };
 }
 
@@ -41,12 +53,23 @@ export async function GET(req: Request): Promise<Response> {
 }
 
 type Body =
-  | { action: 'sync'; xp?: number; lessons?: number; equity?: number; academy?: boolean | null }
+  | { action: 'sync'; xp?: number; lessons?: number; equity?: number; pnl?: number; academy?: boolean | null; steps?: Record<string, boolean> }
+  | { action: 'rating' }
+  | { action: 'claim'; n?: number }
   | { action: 'uid'; uid?: string }
-  | { action: 'settings'; digest?: boolean; demoAlerts?: boolean; canWrite?: boolean }
+  | { action: 'settings'; digest?: boolean; demoAlerts?: boolean; rating?: boolean; canWrite?: boolean }
   | { action: 'demo'; snapshot?: unknown; active?: boolean }
   | { action: 'alert'; op?: 'add' | 'del'; id?: number; [k: string]: unknown }
+  | { action: 'error'; msg?: string; stack?: string; screen?: string; version?: string; platform?: string }
   | { action: 'remind'; id?: string; title?: string; at?: number; on?: boolean };
+
+// Шаги воронки: запоминаем время, когда каждый пройден впервые.
+const STEPS = ['tour', 'trade', 'lesson', 'risk'];
+function mergeSteps(cur: Record<string, string> | null, steps: Record<string, boolean> | undefined) {
+  const out = { ...(cur ?? {}) };
+  for (const k of STEPS) if (steps?.[k] && !out[k]) out[k] = new Date().toISOString();
+  return out;
+}
 
 const num = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(max, Math.round(v))) : undefined);
 
@@ -59,16 +82,30 @@ export async function POST(req: Request): Promise<Response> {
     const user = await touch(u);
     switch (body.action) {
       case 'sync': {
+        const xp = num(body.xp, 1e7) ?? user.xp;
+        const lessons = num(body.lessons, 1000) ?? user.lessons;
+        const equity = num(body.equity, 1e12) ?? user.equity;
+        const pnl = typeof body.pnl === 'number' && Number.isFinite(body.pnl) ? Math.round(body.pnl * 100) / 100 : user.pnl;
         await db(`users?tg_id=eq.${u.id}`, {
           method: 'PATCH',
           body: {
-            xp: num(body.xp, 1e7) ?? user.xp,
-            lessons: num(body.lessons, 1000) ?? user.lessons,
-            equity: num(body.equity, 1e12) ?? user.equity,
+            ...rollWeek(user, xp, pnl, equity),
+            xp,
+            lessons,
+            equity,
+            pnl,
             academy: typeof body.academy === 'boolean' ? body.academy : user.academy,
+            milestones: mergeSteps(user.milestones, body.steps),
           },
         });
+        await checkRefBonus(user, lessons);
         return json({ ok: true });
+      }
+      case 'rating':
+        return json(await leaderboard(u.id));
+      case 'claim': {
+        await claimPending(user, Number(body.n) || 0);
+        return json(await status({ ...user, xp_pending: Math.max(0, (user.xp_pending ?? 0) - (Number(body.n) || 0)) }));
       }
       case 'uid': {
         const r = await submitUid(user, String(body.uid ?? '').replace(/\s/g, ''));
@@ -79,6 +116,7 @@ export async function POST(req: Request): Promise<Response> {
         const patch: Partial<UserRow> = {};
         if (typeof body.digest === 'boolean') patch.digest = body.digest;
         if (typeof body.demoAlerts === 'boolean') patch.demo_alerts = body.demoAlerts;
+        if (typeof body.rating === 'boolean') patch.rating = body.rating;
         // Разрешение писать даёт сам Telegram; снимаем его только по ошибке 403 при отправке.
         if (body.canWrite === true) patch.can_write = true;
         const [next] = await db<UserRow[]>(`users?tg_id=eq.${u.id}`, { method: 'PATCH', body: patch, prefer: 'return=representation' });
@@ -120,6 +158,32 @@ export async function POST(req: Request): Promise<Response> {
           });
         } else if (body.active) {
           await db(`demo_watch?tg_id=eq.${u.id}`, { method: 'PATCH', body: { active_at: now } });
+        }
+        return json({ ok: true });
+      }
+      case 'error': {
+        // Ошибка приложения у пользователя. О новой (такой не было месяц) сразу пишем владельцу.
+        const str = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : null);
+        const msg = str(body.msg, 300);
+        if (!msg) return fail(400, 'Пустая ошибка');
+        const since = new Date(Date.now() - 30 * 86400e3).toISOString();
+        const seen = await db<{ id: number }[]>(`client_errors?select=id&msg=eq.${encodeURIComponent(msg)}&created_at=gte.${since}&limit=1`);
+        await db('client_errors', {
+          method: 'POST',
+          body: { tg_id: u.id, msg, stack: str(body.stack, 1500), screen: str(body.screen, 40), version: str(body.version, 20), platform: str(body.platform, 60) },
+        });
+        if (!seen.length) {
+          await bot('sendMessage', {
+            chat_id: OWNER_ID(),
+            parse_mode: 'HTML',
+            text: `🐞 <b>Новая ошибка в приложении</b>
+
+<code>${esc(msg)}</code>
+Экран: ${esc(String(body.screen ?? '—'))} · ${esc(String(body.platform ?? ''))}
+Кто: ${esc(userLabel(user))}
+
+Подробности — в админ-панели, вкладка «Ошибки».`,
+          });
         }
         return json({ ok: true });
       }

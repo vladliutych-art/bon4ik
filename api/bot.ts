@@ -4,6 +4,7 @@ import { json } from './_lib/http.js';
 import { sendTo } from './_lib/send.js';
 import { fallback, greeting } from './_lib/texts.js';
 import { decideUid } from './_lib/uid.js';
+import { REF_XP, refFrom } from './_lib/invites.js';
 import { bot, OWNER_ID, openAppButton, type TgUser } from './_lib/tg.js';
 
 interface Update {
@@ -36,9 +37,23 @@ async function handle(u: Update) {
   const m = u.message;
   if (m?.from && m.chat.type === 'private') {
     const from = m.from;
-    await upsertUser({ tg_id: from.id, username: from.username ?? null, first_name: from.first_name ?? null, last_seen: new Date().toISOString(), can_write: true });
+    // Пришёл по ссылке друга и раньше в BON4IK не был — запоминаем, кто пригласил.
+    const ref = refFrom(m.text ?? '', from.id);
+    const isNew = ref ? !(await db<{ tg_id: number }[]>(`users?select=tg_id&tg_id=eq.${from.id}`)).length : false;
+    const inviterExists = ref && isNew ? (await db<{ tg_id: number }[]>(`users?select=tg_id&tg_id=eq.${ref}`)).length > 0 : false;
+    await upsertUser({
+      tg_id: from.id,
+      username: from.username ?? null,
+      first_name: from.first_name ?? null,
+      last_seen: new Date().toISOString(),
+      can_write: true,
+      ...(inviterExists ? { referred_by: ref } : {}),
+    });
     const isStart = (m.text ?? '').startsWith('/start');
-    await sendTo(from.id, isStart ? greeting(from.first_name || 'друг') : fallback, openAppButton());
+    const invited = inviterExists ? `
+
+🤝 Тебя пригласил друг: пройди первый урок — и вы оба получите +${REF_XP} XP.` : '';
+    await sendTo(from.id, isStart ? greeting(from.first_name || 'друг') + invited : fallback, openAppButton());
     return;
   }
 

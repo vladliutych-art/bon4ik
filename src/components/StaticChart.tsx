@@ -33,10 +33,11 @@ interface Props {
   markers?: ChartMarker[];
   height?: number;
   onPick?(price: number): void; // тап по графику → цена
+  hideTime?: boolean; // скрыть даты на оси и в перекрестье (реплей: дата — сюрприз до конца)
 }
 
 // График по готовым историческим свечам (для тренажёров).
-export function StaticChart({ candles, precision, lines = [], markers = [], height = 300, onPick }: Props) {
+export function StaticChart({ candles, precision, lines = [], markers = [], height = 300, onPick, hideTime }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
@@ -51,9 +52,9 @@ export function StaticChart({ candles, precision, lines = [], markers = [], heig
       height,
       layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: '#9AA3B2', fontFamily: 'JetBrains Mono, monospace', fontSize: 10, attributionLogo: false },
       grid: { vertLines: { color: '#161A21' }, horzLines: { color: '#161A21' } },
-      crosshair: { mode: CrosshairMode.Normal },
+      crosshair: { mode: CrosshairMode.Normal, vertLine: { labelVisible: !hideTime } },
       rightPriceScale: { borderColor: '#1C2029' },
-      timeScale: { borderColor: '#1C2029', timeVisible: true, secondsVisible: false, rightOffset: 2 },
+      timeScale: { borderColor: '#1C2029', timeVisible: true, secondsVisible: false, rightOffset: 2, visible: !hideTime },
       handleScroll: { vertTouchDrag: false },
     });
     const series = chart.addSeries(CandlestickSeries, { upColor: '#2DBE8C', downColor: '#F0566B', borderVisible: false, wickUpColor: '#2DBE8C', wickDownColor: '#F0566B' });
@@ -73,7 +74,7 @@ export function StaticChart({ candles, precision, lines = [], markers = [], heig
       chartRef.current = seriesRef.current = null;
       markersRef.current = null;
     };
-  }, [height]);
+  }, [height, hideTime]);
 
   useEffect(() => {
     const s = seriesRef.current;

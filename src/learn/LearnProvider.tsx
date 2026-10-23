@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isOwner, useFullAccess } from '../access';
 import { storageGet, storageSet } from '../telegram';
-import { COURSE, findLesson, requiredLessons } from './content';
+import { COURSE, findLesson, loadCourse, requiredLessons } from './content';
 import { DAILY_XP, dailyDay, dailyTask, dayStart } from './daily';
 import { practiceDone } from './practice';
 import { onTrack, track, type StampedEvent } from './track';
@@ -105,7 +105,7 @@ export function LearnProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (loaded.current) return;
     loaded.current = true;
-    Promise.all([storageGet(KEYS.main), storageGet(KEYS.lessons), storageGet(KEYS.events), storageGet(KEYS.notes), storageGet(KEYS.review)]).then(([main, lessons, events, notes, review]) => {
+    Promise.all([loadCourse(), storageGet(KEYS.main), storageGet(KEYS.lessons), storageGet(KEYS.events), storageGet(KEYS.notes), storageGet(KEYS.review)]).then(([, main, lessons, events, notes, review]) => {
       const parse = <T,>(s: string | null, fallback: T): T => {
         try {
           return s ? (JSON.parse(s) as T) : fallback;

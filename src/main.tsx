@@ -8,8 +8,10 @@ import { LearnProvider } from './learn/LearnProvider';
 import { ReviewProvider } from './review/ReviewProvider';
 import './styles.css';
 import { initTelegram } from './telegram';
+import { watchErrors } from './errors';
 
 initTelegram();
+watchErrors();
 
 // Рамку фокуса показываем только при управлении с клавиатуры, не после касания.
 window.addEventListener('keydown', (e) => e.key === 'Tab' && document.documentElement.classList.add('kbd'));

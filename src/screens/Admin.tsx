@@ -19,6 +19,7 @@ interface User {
   academy: boolean | null;
   uid: string | null;
   uid_status: string;
+  referred_by: number | null;
 }
 
 interface Request {
@@ -36,9 +37,11 @@ interface Data {
   pending: Request[];
   decided: Request[];
   broadcasts: { id: number; kind: string; text: string; created_at: string; sent: number; failed: number }[];
+  funnel: { id: string; label: string; n: number }[];
+  errors: { msg: string; count: number; users: number; last: string; screen: string | null; platform: string | null; stack: string | null }[];
 }
 
-type Tab = 'requests' | 'users' | 'broadcast';
+type Tab = 'requests' | 'users' | 'broadcast' | 'errors';
 
 const ago = (iso: string) => {
   const m = Math.round((Date.now() - Date.parse(iso)) / 60e3);
@@ -88,12 +91,21 @@ export function Admin({ onBack }: { onBack(): void }) {
         <button role="tab" aria-selected={tab === 'broadcast'} onClick={() => setTab('broadcast')}>
           Рассылка
         </button>
+        <button role="tab" aria-selected={tab === 'errors'} onClick={() => setTab('errors')}>
+          Ошибки{data?.errors.length ? ` · ${data.errors.length}` : ''}
+        </button>
       </div>
       <div className="scroll" style={{ padding: '8px 16px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
         {error && <div className="state">{error}</div>}
         {!data && !error && <div className="state">Загружаем…</div>}
         {data && tab === 'requests' && <Requests data={data} byId={byId} onChanged={load} />}
-        {data && tab === 'users' && <Users users={data.users} />}
+        {data && tab === 'users' && (
+          <>
+            <Funnel steps={data.funnel} />
+            <Users users={data.users} />
+          </>
+        )}
+        {data && tab === 'errors' && <Errors list={data.errors} />}
         {data && tab === 'broadcast' && <Broadcast data={data} onSent={load} />}
       </div>
     </div>
@@ -158,9 +170,52 @@ function Requests({ data, byId, onChanged }: { data: Data; byId: Map<number, Use
   );
 }
 
+// Воронка: сколько людей дошло до каждого шага и где теряются.
+function Funnel({ steps }: { steps: Data['funnel'] }) {
+  const top = steps[0]?.n || 1;
+  return (
+    <section className="card pf-section" aria-label="Воронка">
+      <h2 className="pf-h">Воронка</h2>
+      {steps.map((s, i) => (
+        <div key={s.id} className="ad-funnel">
+          <span>{s.label}</span>
+          <span className="num">
+            {s.n}
+            {i > 0 && <small className="muted"> · {Math.round((s.n / top) * 100)}%</small>}
+          </span>
+          <i style={{ width: `${(s.n / top) * 100}%` }} />
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function Errors({ list }: { list: Data['errors'] }) {
+  const [open, setOpen] = useState<string | null>(null);
+  if (!list.length) return <div className="state">За 30 дней ошибок не было 🎉</div>;
+  return (
+    <>
+      {list.map((e) => (
+        <section key={e.msg} className="card ad-user" onClick={() => setOpen(open === e.msg ? null : e.msg)}>
+          <b style={{ fontSize: 13, overflowWrap: 'anywhere' }}>{e.msg}</b>
+          <div className="muted ad-meta">
+            <span>{e.count} раз</span>
+            <span>{e.users} польз.</span>
+            <span>{ago(e.last)}</span>
+            {e.screen && <span>экран: {e.screen}</span>}
+            {e.platform && <span>{e.platform}</span>}
+          </div>
+          {open === e.msg && e.stack && <pre className="ad-stack">{e.stack}</pre>}
+        </section>
+      ))}
+    </>
+  );
+}
+
 const STATUS: Record<string, string> = { approved: 'партнёр', pending: 'UID на проверке', rejected: 'UID отклонён', none: '' };
 
 function Users({ users }: { users: User[] }) {
+  const byId = new Map(users.map((u) => [u.tg_id, u]));
   return (
     <>
       {users.map((u) => (
@@ -178,6 +233,7 @@ function Users({ users }: { users: User[] }) {
             {u.academy && <span>академия</span>}
             {STATUS[u.uid_status] && <span className={u.uid_status === 'approved' ? 'up' : undefined}>{STATUS[u.uid_status]}</span>}
             {!u.can_write && <span>бот не может писать</span>}
+            {u.referred_by && <span>пригласил: {who(byId.get(u.referred_by), u.referred_by)}</span>}
           </div>
         </section>
       ))}

@@ -16,14 +16,36 @@ export async function GET(req: Request): Promise<Response> {
   const u = owner(req);
   if (!u) return fail(403, 'Только для владельца');
   try {
-    const [users, pending, decided, broadcasts] = await Promise.all([
+    const since = new Date(Date.now() - 30 * 86400e3).toISOString();
+    const [users, pending, decided, broadcasts, errors] = await Promise.all([
       db<UserRow[]>('users?order=last_seen.desc&limit=300'),
       db<UidRequestRow[]>('uid_requests?status=eq.pending&order=created_at'),
       db<UidRequestRow[]>('uid_requests?status=neq.pending&order=decided_at.desc&limit=20'),
       db<{ id: number; kind: string; text: string; created_at: string; sent: number; failed: number }[]>(
         'broadcasts?order=created_at.desc&limit=10',
       ),
+      db<{ msg: string; stack: string | null; screen: string | null; platform: string | null; tg_id: number | null; created_at: string }[]>(
+        `client_errors?select=msg,stack,screen,platform,tg_id,created_at&created_at=gte.${since}&order=created_at.desc&limit=500`,
+      ),
     ]);
+    // Ошибки за 30 дней, сгруппированные по тексту.
+    const groups = new Map<string, { msg: string; count: number; users: Set<number>; last: string; screen: string | null; platform: string | null; stack: string | null }>();
+    for (const e of errors) {
+      const g = groups.get(e.msg) ?? { msg: e.msg, count: 0, users: new Set<number>(), last: e.created_at, screen: e.screen, platform: e.platform, stack: e.stack };
+      g.count++;
+      if (e.tg_id) g.users.add(e.tg_id);
+      groups.set(e.msg, g);
+    }
+    const errorList = [...groups.values()].map((g) => ({ ...g, users: g.users.size }));
+    const funnel = [
+      { id: 'all', label: 'Открыли приложение', n: users.length },
+      { id: 'tour', label: 'Прошли знакомство', n: users.filter((x) => x.milestones?.tour).length },
+      { id: 'trade', label: 'Сделали первую сделку', n: users.filter((x) => x.milestones?.trade).length },
+      { id: 'lesson', label: 'Прошли первый урок', n: users.filter((x) => x.lessons > 0).length },
+      { id: 'risk', label: 'Сдали главу «Риск»', n: users.filter((x) => x.milestones?.risk).length },
+      { id: 'uid', label: 'Прислали UID', n: users.filter((x) => x.uid_status !== 'none').length },
+      { id: 'partner', label: 'Стали партнёрами', n: users.filter((x) => x.uid_status === 'approved').length },
+    ];
     const week = Date.now() - 7 * 86400e3;
     const stats = {
       total: users.length,
@@ -31,7 +53,7 @@ export async function GET(req: Request): Promise<Response> {
       partners: users.filter((x) => x.uid_status === 'approved').length,
       reachable: users.filter((x) => x.can_write).length,
     };
-    return json({ stats, users, pending, decided, broadcasts });
+    return json({ stats, users, pending, decided, broadcasts, funnel, errors: errorList });
   } catch (e) {
     console.error(e);
     return fail(500, 'Сервер недоступен');

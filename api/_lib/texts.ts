@@ -47,7 +47,7 @@ export const reminder = (title: string, mins: number) =>
 На важных данных цена может резко дёрнуться в обе стороны. Не открывай сделки вслепую и проверь стопы у открытых позиций.`;
 
 // Утреннее сообщение: задание дня и (если есть) важные события. events — строки «время ● событие».
-export const digest = (task: { title: string; text: string; xp: number }, events: string[]) => {
+export const digest = (task: { title: string; text: string; xp: number }, events: string[], extra = '') => {
   const cal = events.length
     ? `\n📅 <b>События сегодня</b> (время минское):\n${events.join('\n')}\n\nВ эти минуты рынок может резко двигаться. Колокольчик в календаре напомнит за 15 минут.\n`
     : '';
@@ -55,6 +55,6 @@ export const digest = (task: { title: string; text: string; xp: number }, events
 
 🎯 <b>Задание дня: ${esc(task.title)}</b> (+${task.xp} XP)
 ${esc(task.text)}
-${cal}
+${cal}${extra}
 <i>Отключить утреннее сообщение можно в Профиле приложения.</i>`;
 };
