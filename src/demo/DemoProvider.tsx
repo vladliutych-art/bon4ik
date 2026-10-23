@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { isOwner } from '../access';
+import { hasFullAccess } from '../access';
 import { fetchKlines, fetchTickers, type Category } from '../bybit/rest';
 import { hapticNotify, storageGet, storageSet } from '../telegram';
 import { processTicks, watchedKeys, type DemoEvent, type Result, type Tick } from './engine';
@@ -24,7 +24,9 @@ export function useDemo() {
 
 const POLL_MS = 3000;
 const SAVE_SYNC_MS = 30000;
-const startBalance = () => (isOwner ? 50000 : 10000);
+// Владелец и партнёры начинают с 50 000, остальные — с 10 000.
+export const PARTNER_BONUS = 40000;
+const startBalance = () => (hasFullAccess() ? 10000 + PARTNER_BONUS : 10000);
 
 // ---------- Хранение: три ключа по ≤4 КБ (лимит CloudStorage Telegram) ----------
 

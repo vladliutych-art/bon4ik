@@ -23,6 +23,8 @@ import { Onboarding } from './screens/Onboarding';
 import { Order, type OrderIntent } from './screens/Order';
 import { Profile } from './screens/Profile';
 import { RefGuide } from './screens/RefGuide';
+import { Admin } from './screens/Admin';
+import { UidScreen } from './screens/UidScreen';
 import { Splash } from './screens/Splash';
 import { setBackButton, storageGet, storageSet } from './telegram';
 
@@ -40,7 +42,9 @@ export type Route =
   | { name: 'readmoney' }
   | { name: 'crash'; id: string }
   | { name: 'findlevel' }
-  | { name: 'journal' };
+  | { name: 'journal' }
+  | { name: 'uid' }
+  | { name: 'admin' };
 
 export interface Nav {
   push(r: Route): void;
@@ -165,7 +169,9 @@ export function App() {
       {tourStep !== null && route.name !== 'onboarding' && (
         <Tour step={TOUR[tourStep]} index={tourStep} total={TOUR.length} onNext={tourNext} onSkip={() => endTour(false)} />
       )}
-      {route.name === 'refguide' && <RefGuide onBack={nav.back} />}
+      {route.name === 'refguide' && <RefGuide onBack={nav.back} onUid={() => nav.push({ name: 'uid' })} />}
+      {route.name === 'uid' && <UidScreen onBack={nav.back} onGuide={() => nav.push({ name: 'refguide' })} />}
+      {route.name === 'admin' && <Admin onBack={nav.back} />}
       {route.name === 'asset' && (
         <Asset
           onCoin={(market, symbol) => nav.push({ name: 'asset', market, symbol })}
@@ -242,6 +248,8 @@ export function App() {
           {tab === 'profile' && (
             <Profile
               onOpenGuide={() => nav.push({ name: 'refguide' })}
+              onOpenUid={() => nav.push({ name: 'uid' })}
+              onOpenAdmin={() => nav.push({ name: 'admin' })}
               owner={{
                 showSplash: () => setSplash(true),
                 showOnboarding: () => {

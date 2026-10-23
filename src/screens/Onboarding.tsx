@@ -58,10 +58,10 @@ export function Onboarding({ onDone }: { onDone(then: Route | null, openTab?: Ta
             </span>
             <Icon name="next" size={20} />
           </button>
-          <button className="ob-opt" onClick={() => onDone(null, 'profile')}>
+          <button className="ob-opt" onClick={() => onDone({ name: 'uid' })}>
             <span>
               <b>Да, по ссылке BON4IK</b>
-              <small>Подтверждение UID и бонусы — скоро</small>
+              <small>Введите UID — и получите бонусы</small>
             </span>
             <Icon name="next" size={20} />
           </button>

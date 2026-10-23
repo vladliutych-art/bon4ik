@@ -1,6 +1,7 @@
-// Режим владельца: полный доступ ко всему без рефки, UID и прохождения уроков по порядку.
+// Режим владельца и партнёрский доступ.
 // Это удобство интерфейса, не защита: всё, что меняет данные пользователей (подтверждение UID,
-// рассылки), будет проверяться на сервере по подписи Telegram (этап 4).
+// рассылки), проверяется на сервере по подписи Telegram.
+import { useSyncExternalStore } from 'react';
 import { getUserId } from './telegram';
 
 const OWNER_IDS = [5807402098];
@@ -10,5 +11,22 @@ const OWNER_IDS = [5807402098];
 const devOwner = import.meta.env.DEV && !location.search.includes('guest');
 export const isOwner = devOwner || OWNER_IDS.includes(getUserId() ?? -1);
 
-// Открыто ли всё платное/закрытое: бонусы, продвинутые уроки и т. п.
-export const hasFullAccess = () => isOwner;
+// Партнёр — пользователь с подтверждённым UID (регистрация на Bybit по ссылке BON4IK).
+let partner = false;
+const subs = new Set<() => void>();
+
+export function setPartner(on: boolean) {
+  if (partner === on) return;
+  partner = on;
+  subs.forEach((f) => f());
+}
+
+// Открыто ли всё закрытое: бонусные главы, бонусы и т. п.
+export const hasFullAccess = () => isOwner || partner;
+
+export function useFullAccess() {
+  return useSyncExternalStore((f) => {
+    subs.add(f);
+    return () => subs.delete(f);
+  }, hasFullAccess);
+}

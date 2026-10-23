@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { hasFullAccess, isOwner } from '../access';
+import { isOwner, useFullAccess } from '../access';
 import { storageGet, storageSet } from '../telegram';
 import { COURSE, findLesson } from './content';
 import { onTrack, track, type StampedEvent } from './track';
@@ -67,6 +67,7 @@ interface LearnContext {
   recordExam(moduleId: string, score: number, extern: boolean): void;
   setNote(historyId: string, note: JournalNote | null): void;
   markCrash(id: string): void;
+  addXp(n: number): void;
   moduleOpen(moduleId: string): boolean; // бонусные модули — только с полным доступом
   // Доступы (с учётом режима академии и владельца)
   lessonOpen(lessonId: string): boolean;
@@ -178,14 +179,17 @@ export function LearnProvider({ children }: { children: ReactNode }) {
     track({ k: 'crash', id });
   }, []);
 
+  const addXp = useCallback((n: number) => setState((s) => ({ ...s, xp: s.xp + n })), []);
+
   const academyOn = state.academy === true && !isOwner;
+  const fullAccess = useFullAccess();
 
   const value = useMemo<LearnContext>(() => {
     // Бонусные модули не блокируют следующие: их проходят только те, у кого есть доступ.
     const modulePassedBefore = (moduleIndex: number) => COURSE.slice(0, moduleIndex).filter((m) => !m.bonus).every((m) => state.exams[m.id]?.passed);
     const moduleOpen = (moduleId: string) => {
       const m = COURSE.find((x) => x.id === moduleId);
-      return !!m && (!m.bonus || hasFullAccess());
+      return !!m && (!m.bonus || fullAccess);
     };
     const lessonOpen = (lessonId: string) => {
       const f = findLesson(lessonId);
@@ -209,8 +213,8 @@ export function LearnProvider({ children }: { children: ReactNode }) {
     };
     const riskModule = COURSE.find((m) => m.unlocks === 'futures');
     const futuresOpen = !academyOn || !riskModule || !!state.exams[riskModule.id]?.passed;
-    return { academyOn, state, ready, setAcademy, startPractice, completeLesson, recordExam, setNote, markCrash, moduleOpen, lessonOpen, examOpen, retakeIn, futuresOpen };
-  }, [state, ready, academyOn, setAcademy, startPractice, completeLesson, recordExam, setNote, markCrash]);
+    return { academyOn, state, ready, setAcademy, startPractice, completeLesson, recordExam, setNote, markCrash, addXp, moduleOpen, lessonOpen, examOpen, retakeIn, futuresOpen };
+  }, [state, ready, academyOn, fullAccess, setAcademy, startPractice, completeLesson, recordExam, setNote, markCrash, addXp]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

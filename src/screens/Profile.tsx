@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { hasFullAccess, isOwner } from '../access';
+import { isOwner, useFullAccess } from '../access';
+import { useAccount } from '../account/AccountProvider';
 import { Icon } from '../components/Icon';
 import { Portfolio, type PortfolioView } from '../components/Portfolio';
 import { useDemo } from '../demo/DemoProvider';
 import { equity } from '../demo/model';
 import { fmtNum, fmtPct } from '../format';
-import { confirmDialog, getPlatform, getUserId, getUserName } from '../telegram';
+import { confirmDialog, getPlatform, getUserId, getUserName, hapticNotify } from '../telegram';
+import { PARTNER_PERKS } from './UidScreen';
 import './profile.css';
 
 export interface OwnerActions {
@@ -16,12 +18,16 @@ export interface OwnerActions {
 
 interface Props {
   onOpenGuide(): void;
+  onOpenUid(): void;
+  onOpenAdmin(): void;
   owner: OwnerActions;
 }
 
-export function Profile({ onOpenGuide, owner }: Props) {
+export function Profile({ onOpenGuide, onOpenUid, onOpenAdmin, owner }: Props) {
   const name = getUserName();
-  const full = hasFullAccess();
+  const full = useFullAccess();
+  const { me, partner } = useAccount();
+  const approved = partner || me?.uidStatus === 'approved';
   return (
     <div className="screen">
       <div className="scroll" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -33,31 +39,54 @@ export function Profile({ onOpenGuide, owner }: Props) {
             <div style={{ fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
               {name || 'Гость'}
               {isOwner && <span className="pf-owner">ВЛАДЕЛЕЦ</span>}
+              {!isOwner && approved && <span className="pf-owner">ПАРТНЁР</span>}
             </div>
             <div className="muted" style={{ fontSize: 12 }}>
-              {isOwner ? 'Полный доступ ко всем разделам' : name ? 'Аккаунт Telegram' : 'Откройте приложение в Telegram, чтобы сохранять прогресс'}
+              {isOwner
+                ? 'Полный доступ ко всем разделам'
+                : approved
+                  ? 'Партнёр BON4IK · бонусы открыты'
+                  : name
+                    ? 'Аккаунт Telegram'
+                    : 'Откройте приложение в Telegram, чтобы сохранять прогресс'}
             </div>
           </div>
         </div>
 
         <DemoAccount />
 
-        {isOwner && <OwnerPanel actions={owner} />}
+        {isOwner && <OwnerPanel actions={owner} onOpenAdmin={onOpenAdmin} />}
+
+        {!isOwner && approved && (
+          <section className="card pf-section pf-partner" aria-label="Партнёр BON4IK">
+            <div className="pf-badge">
+              <Icon name="star" size={18} fill /> Партнёр BON4IK
+            </div>
+            <ul className="pf-perks">
+              {PARTNER_PERKS.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {!full && (
           <section aria-label="Реальная торговля" className="pf-ref">
             <div style={{ fontFamily: 'var(--display)', fontSize: 16, fontWeight: 700, lineHeight: 1.3 }}>Готовы к реальной торговле?</div>
             <div style={{ fontSize: 13, lineHeight: 1.45, marginTop: 6 }}>
-              Зарегистрируйтесь на Bybit по ссылке BON4IK — после подтверждения откроются бонусы приложения: продвинутые модули, больше AI-разборов и демо-баланс 50 000.
+              Зарегистрируйтесь на Bybit по ссылке BON4IK и пришлите UID — откроются бонусы: +40 000 USDT к демо-счёту, +500 XP и бонусные главы обучения.
             </div>
+            {me?.uidStatus === 'pending' && <div className="pf-status">UID {me.uid} на проверке — бонусы появятся сами</div>}
             <button className="btn btn-block pf-ref-main" onClick={onOpenGuide}>
               Инструкция: регистрация по ссылке
             </button>
-            <button className="btn btn-block pf-ref-second" disabled>
-              Ввести UID — скоро
+            <button className="btn btn-block pf-ref-second" onClick={onOpenUid}>
+              {me?.uidStatus === 'pending' ? 'Статус заявки' : 'Уже зарегистрирован — ввести UID'}
             </button>
           </section>
         )}
+
+        <BotSettings />
       </div>
     </div>
   );
@@ -117,7 +146,40 @@ function DemoAccount() {
   );
 }
 
-function OwnerPanel({ actions }: { actions: OwnerActions }) {
+function BotSettings() {
+  const { me, offline, setDigest } = useAccount();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (offline) return null;
+  const toggle = async (on: boolean) => {
+    setBusy(true);
+    setError(null);
+    const err = await setDigest(on);
+    setBusy(false);
+    if (err) {
+      hapticNotify('error');
+      setError(err);
+    }
+  };
+  return (
+    <section className="card pf-section" aria-label="Уведомления в боте">
+      <h2 className="pf-h">Уведомления в боте</h2>
+      <label className="pf-switch">
+        <span>
+          Утренний календарь
+          <small>В 9:00 по Минску — какие важные события сегодня. Только в дни, когда они есть.</small>
+        </span>
+        <input type="checkbox" role="switch" checked={!!me?.digest && !!me.canWrite} disabled={!me || busy} onChange={(e) => toggle(e.target.checked)} />
+      </label>
+      {error && <div className="pf-error">{error}</div>}
+      <div className="muted" style={{ fontSize: 12, lineHeight: 1.45 }}>
+        Напоминание за 15 минут до события — колокольчик в «Новости → Календарь событий».
+      </div>
+    </section>
+  );
+}
+
+function OwnerPanel({ actions, onOpenAdmin }: { actions: OwnerActions; onOpenAdmin(): void }) {
   const [done, setDone] = useState<string | null>(null);
   const { reset } = useDemo();
   const run = (label: string, fn: () => void) => () => {
@@ -177,7 +239,9 @@ function OwnerPanel({ actions }: { actions: OwnerActions }) {
           <li>Заявки UID — подтвердить или отклонить</li>
           <li>Рассылки через бота</li>
         </ul>
-        <div className="pf-soon">Появится вместе с сервером бота (этап 4)</div>
+        <button className="btn btn-accent btn-block" style={{ height: 44 }} onClick={onOpenAdmin}>
+          Открыть админ-панель
+        </button>
       </section>
     </>
   );

@@ -6,6 +6,7 @@ type TgUser = { id: number; first_name: string; last_name?: string; username?: s
 interface TgWebApp {
   platform: string;
   version: string;
+  initData: string;
   initDataUnsafe: { user?: TgUser };
   ready(): void;
   expand(): void;
@@ -16,6 +17,7 @@ interface TgWebApp {
   BackButton: { show(): void; hide(): void; onClick(cb: () => void): void; offClick(cb: () => void): void };
   HapticFeedback?: { selectionChanged(): void; notificationOccurred(type: 'success' | 'warning' | 'error'): void };
   showConfirm?(message: string, cb: (ok: boolean) => void): void;
+  requestWriteAccess?(cb: (granted: boolean) => void): void;
   CloudStorage: {
     getItem(key: string, cb: (err: unknown, value?: string) => void): void;
     setItem(key: string, value: string, cb?: (err: unknown, ok?: boolean) => void): void;
@@ -51,6 +53,17 @@ export function getUserName(): string | null {
 
 export function getUserId(): number | null {
   return (inTelegram && tg?.initDataUnsafe.user?.id) || null;
+}
+
+// Подписанные данные запуска: по ним сервер узнаёт пользователя.
+export function getInitData(): string {
+  return (inTelegram && tg?.initData) || '';
+}
+
+// Разрешение боту писать пользователю (для напоминаний и утреннего календаря).
+export function requestWriteAccess(): Promise<boolean> {
+  if (!inTelegram || !tg?.requestWriteAccess || !tg.isVersionAtLeast('6.9')) return Promise.resolve(false);
+  return new Promise((resolve) => tg.requestWriteAccess!(resolve));
 }
 
 export function getPlatform() {

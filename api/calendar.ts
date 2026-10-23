@@ -46,7 +46,7 @@ const RU: [RegExp, string][] = [
 
 const ru = (t: string) => RU.find(([re]) => re.test(t))?.[1] ?? t;
 
-export async function GET(): Promise<Response> {
+export async function loadCalendar(): Promise<CalendarEvent[]> {
   const lists = await Promise.all(
     URLS.map(async (u) => {
       try {
@@ -72,6 +72,11 @@ export async function GET(): Promise<Response> {
     }))
     .filter((e) => Number.isFinite(e.at))
     .sort((a, b) => a.at - b.at);
+  return events;
+}
+
+export async function GET(): Promise<Response> {
+  const events = await loadCalendar();
   return new Response(JSON.stringify({ events, at: Date.now() }), {
     headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, s-maxage=1800, stale-while-revalidate=3600' },
   });

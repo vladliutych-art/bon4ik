@@ -47,13 +47,13 @@ const STEPS: Step[] = [
   {
     title: 'Введите UID в BON4IK',
     points: [
-      'Ввод UID и бонусы появятся в одном из следующих обновлений — мы напишем в боте.',
+      'Профиль → «Ввести UID». Владелец проверит, что аккаунт создан по ссылке BON4IK, и бонусы откроются сами.',
       'Пополнять счёт сразу не нужно: сначала потренируйтесь на демо.',
     ],
   },
 ];
 
-export function RefGuide({ onBack }: { onBack(): void }) {
+export function RefGuide({ onBack, onUid }: { onBack(): void; onUid(): void }) {
   const [open, setOpen] = useState(0);
   const [done, setDone] = useState<Set<number>>(new Set());
   const [copied, setCopied] = useState(false);
@@ -100,6 +100,7 @@ export function RefGuide({ onBack }: { onBack(): void }) {
         {STEPS.map((s, i) => {
           const isOpen = open === i;
           const isDone = done.has(i);
+          const action = i === STEPS.length - 1 ? { label: 'Ввести UID', run: onUid } : s.action;
           return (
             <section key={s.title} className={`rg-step ${isOpen ? 'is-open' : ''}`}>
               <button className="rg-step-head" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? -1 : i)}>
@@ -115,9 +116,9 @@ export function RefGuide({ onBack }: { onBack(): void }) {
                     ))}
                   </ul>
                   <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-                    {s.action && (
-                      <button className="btn btn-outline" style={{ height: 40, fontSize: 13 }} onClick={s.action.run}>
-                        {s.action.label}
+                    {action && (
+                      <button className="btn btn-outline" style={{ height: 40, fontSize: 13 }} onClick={action.run}>
+                        {action.label}
                       </button>
                     )}
                     <button

@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
+import { useAccount } from '../account/AccountProvider';
 import type { Market } from '../bybit/hooks';
 import { Icon } from '../components/Icon';
 import { NewsCard } from '../components/NewsCard';
 import { timeLeft, useCalendar, useFeed, type CalEvent, type FeedItem } from '../news/data';
-import { openExternal } from '../telegram';
+import { haptic, hapticNotify, openExternal } from '../telegram';
 import './news.css';
 
 type Filter = 'all' | 'hot' | 'bybit' | 'BTC' | 'ETH' | 'ai' | 'macro';
@@ -75,6 +76,16 @@ export function News({ onCoin, onLesson }: Props) {
 function Calendar({ onLesson }: { onLesson(id: string): void }) {
   const cal = useCalendar();
   const [onlyHigh, setOnlyHigh] = useState(false);
+  const { me, offline, toggleReminder } = useAccount();
+  const [remindMsg, setRemindMsg] = useState<string | null>(null);
+  const bell = async (e: CalEvent) => {
+    haptic();
+    const on = !me?.reminders.includes(e.id);
+    const err = await toggleReminder({ id: e.id, title: e.title, at: e.at });
+    hapticNotify(err ? 'error' : 'success');
+    setRemindMsg(err ?? (on ? `Напомню в боте за 15 минут: «${e.title}»` : 'Напоминание снято'));
+    window.setTimeout(() => setRemindMsg(null), 3500);
+  };
   const now = Date.now();
   const events = cal.data?.filter((e) => e.at > now - 3 * 3600e3 && (!onlyHigh || e.impact !== 'medium')) ?? null;
 
@@ -126,6 +137,17 @@ function Calendar({ onLesson }: { onLesson(id: string): void }) {
                     Анонс
                   </button>
                 )}
+                {!offline && e.at > now && (
+                  <button
+                    className={`nw-bell ${me?.reminders.includes(e.id) ? 'is-on' : ''}`}
+                    aria-pressed={!!me?.reminders.includes(e.id)}
+                    aria-label={`Напомнить за 15 минут: ${e.title}`}
+                    disabled={!me}
+                    onClick={() => bell(e)}
+                  >
+                    <Icon name="bell" size={18} fill={!!me?.reminders.includes(e.id)} />
+                  </button>
+                )}
               </div>
             ))}
           </div>
@@ -133,8 +155,14 @@ function Calendar({ onLesson }: { onLesson(id: string): void }) {
       ))}
 
       <p className="nw-credit">
-        Макро-календарь — по данным Forex Factory (события США средней и высокой важности). Напоминания в боте появятся вместе с сервером бота.
+        Макро-календарь — по данным Forex Factory (события США средней и высокой важности).
+        {!offline && ' Колокольчик — напоминание в боте за 15 минут до события.'}
       </p>
+      {remindMsg && (
+        <div className="nw-remind" role="status">
+          {remindMsg}
+        </div>
+      )}
     </div>
   );
 }

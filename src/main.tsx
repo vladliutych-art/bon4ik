@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { AccountProvider } from './account/AccountProvider';
 import { App } from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { DemoProvider } from './demo/DemoProvider';
@@ -18,7 +19,9 @@ createRoot(document.getElementById('root')!).render(
     <ErrorBoundary>
       <DemoProvider>
         <LearnProvider>
-          <App />
+          <AccountProvider>
+            <App />
+          </AccountProvider>
         </LearnProvider>
       </DemoProvider>
     </ErrorBoundary>

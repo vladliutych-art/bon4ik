@@ -1,0 +1,66 @@
+// Расписание (вызывает pg_cron из Supabase): напоминания о событиях каждые 5 минут
+// и утренний календарь в 9:00 по Минску (?digest=1).
+import { loadCalendar } from './calendar.js';
+import { db, inList, type ReminderRow, type UserRow } from './_lib/db.js';
+import { fail, json } from './_lib/http.js';
+import { sendMany, sendTo } from './_lib/send.js';
+import { digest, reminder } from './_lib/texts.js';
+import { openAppButton } from './_lib/tg.js';
+
+const LEAD_MS = 15 * 60e3;
+const STALE_MS = 30 * 60e3; // событие давно прошло (сервер не работал) — не напоминаем
+const MINSK = 'Europe/Minsk';
+
+export async function GET(req: Request): Promise<Response> {
+  if (!process.env.CRON_SECRET || req.headers.get('authorization') !== `Bearer ${process.env.CRON_SECRET}`) return fail(401, 'нет доступа');
+  const out: Record<string, unknown> = {};
+  try {
+    out.reminders = await sendReminders();
+    if (new URL(req.url).searchParams.has('digest')) out.digest = await sendDigest();
+  } catch (e) {
+    console.error(e);
+    return fail(500, String(e));
+  }
+  return json(out);
+}
+
+async function sendReminders() {
+  const now = Date.now();
+  const due = await db<ReminderRow[]>(`reminders?sent=eq.false&at=lte.${new Date(now + LEAD_MS).toISOString()}&order=at&limit=300`);
+  if (!due.length) return { sent: 0 };
+  // Сначала помечаем отправленными: если функция упадёт посередине, лучше пропустить, чем прислать дважды.
+  await db(`reminders?id=${inList(due.map((r) => r.id))}`, { method: 'PATCH', body: { sent: true } });
+  let sent = 0;
+  for (const r of due) {
+    const left = Date.parse(r.at) - now;
+    if (left < -STALE_MS) continue;
+    if (await sendTo(r.tg_id, reminder(r.title, Math.max(0, Math.round(left / 60e3))), openAppButton())) sent++;
+  }
+  return { sent, due: due.length };
+}
+
+const minskDay = (t: number) => new Date(t).toLocaleDateString('en-CA', { timeZone: MINSK });
+const minskTime = (t: number) => new Date(t).toLocaleTimeString('ru-RU', { timeZone: MINSK, hour: '2-digit', minute: '2-digit' });
+
+async function sendDigest() {
+  const day = minskDay(Date.now());
+  const events = (await loadCalendar()).filter((e) => minskDay(e.at) === day);
+  if (!events.length) return { day, events: 0 };
+  const lines = events.map((e) => `${minskTime(e.at)} ${e.impact === 'high' ? '🔴' : '🟠'} ${e.title}${e.forecast ? ` — прогноз ${e.forecast}` : ''}`);
+  const text = digest(lines);
+  // Одна запись на день: повторный вызов в тот же день ничего не отправит.
+  const [row] = await db<{ id: number }[]>('broadcasts?on_conflict=day', {
+    method: 'POST',
+    body: { kind: 'digest', day, text },
+    prefer: 'resolution=ignore-duplicates,return=representation',
+  });
+  if (!row) return { day, events: events.length, skipped: 'уже отправлено' };
+  const users = await db<Pick<UserRow, 'tg_id'>[]>('users?select=tg_id&digest=eq.true&can_write=eq.true');
+  const r = await sendMany(
+    users.map((u) => u.tg_id),
+    text,
+    openAppButton('Открыть календарь'),
+  );
+  await db(`broadcasts?id=eq.${row.id}`, { method: 'PATCH', body: r });
+  return { day, events: events.length, ...r };
+}
