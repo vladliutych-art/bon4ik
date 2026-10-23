@@ -147,14 +147,14 @@ function DemoAccount() {
 }
 
 function BotSettings() {
-  const { me, offline, setDigest } = useAccount();
+  const { me, offline, setDigest, setDemoAlerts } = useAccount();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (offline) return null;
-  const toggle = async (on: boolean) => {
+  const toggle = async (set: (on: boolean) => Promise<string | null>, on: boolean) => {
     setBusy(true);
     setError(null);
-    const err = await setDigest(on);
+    const err = await set(on);
     setBusy(false);
     if (err) {
       hapticNotify('error');
@@ -169,7 +169,20 @@ function BotSettings() {
           Утренний календарь
           <small>В 9:00 по Минску — какие важные события сегодня. Только в дни, когда они есть.</small>
         </span>
-        <input type="checkbox" role="switch" checked={!!me?.digest && !!me.canWrite} disabled={!me || busy} onChange={(e) => toggle(e.target.checked)} />
+        <input type="checkbox" role="switch" checked={!!me?.digest && !!me.canWrite} disabled={!me || busy} onChange={(e) => toggle(setDigest, e.target.checked)} />
+      </label>
+      <label className="pf-switch">
+        <span>
+          Сделки на демо-счёте
+          <small>Стоп, тейк, лимитка, ликвидация и опасная близость к ней — даже когда приложение закрыто. Ночью без звука.</small>
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          checked={!!me?.demoAlerts && !!me.canWrite}
+          disabled={!me || busy}
+          onChange={(e) => toggle(setDemoAlerts, e.target.checked)}
+        />
       </label>
       {error && <div className="pf-error">{error}</div>}
       <div className="muted" style={{ fontSize: 12, lineHeight: 1.45 }}>

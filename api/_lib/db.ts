@@ -8,6 +8,7 @@ export interface UserRow {
   last_seen: string;
   can_write: boolean;
   digest: boolean;
+  demo_alerts: boolean;
   xp: number;
   lessons: number;
   equity: number | null;

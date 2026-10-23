@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { setPartner } from '../access';
 import { PARTNER_BONUS, useDemo } from '../demo/DemoProvider';
-import { equity } from '../demo/model';
+import { equity, type Account } from '../demo/model';
 import { useLearn } from '../learn/LearnProvider';
 import { inTelegram, requestWriteAccess, storageGet, storageSet } from '../telegram';
 import { api, ApiError, canCallServer } from './api';
@@ -12,6 +12,7 @@ export interface Me {
   uid: string | null;
   uidStatus: UidStatus;
   digest: boolean;
+  demoAlerts: boolean;
   canWrite: boolean;
   owner: boolean;
   reminders: string[];
@@ -29,6 +30,7 @@ interface AccountContext {
   partner: boolean; // бонусы партнёра уже начислены на этом аккаунте
   submitUid(uid: string): Promise<string | null>; // текст ошибки или null
   setDigest(on: boolean): Promise<string | null>;
+  setDemoAlerts(on: boolean): Promise<string | null>;
   toggleReminder(e: RemindEvent): Promise<string | null>;
   allowBot(): Promise<string | null>;
 }
@@ -44,6 +46,17 @@ export function useAccount() {
 const XP_BONUS = 500;
 const BONUS_KEY = 'partner_bonus';
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Не получилось. Попробуйте ещё раз');
+const HEARTBEAT_MS = 60e3;
+
+// Что серверу нужно для уведомлений о сделках: открытые позиции, ордера и монеты под лимитками на продажу.
+function demoSnapshot(a: Account) {
+  return {
+    positions: a.positions,
+    orders: a.orders,
+    holdings: a.holdings.filter((h) => a.orders.some((o) => o.side === 'sell' && o.symbol === h.symbol)),
+    syncedAt: a.syncedAt,
+  };
+}
 
 export function AccountProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
@@ -102,6 +115,38 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(t);
   }, [me, ready, state.xp, lessons, state.academy]);
 
+  // Уведомления о демо-сделках: копия позиций и ордеров уходит на сервер при каждом их изменении,
+  // а раз в минуту, пока приложение открыто, — сигнал «я здесь» (тогда бот не дублирует всплывашки).
+  const alerts = !!me?.demoAlerts && !!me.canWrite;
+  const watchKey = acc ? JSON.stringify([acc.positions, acc.orders]) : null;
+  const accRef = useRef(acc);
+  accRef.current = acc;
+  const sentKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (!alerts || watchKey === null || watchKey === sentKey.current) return;
+    const t = window.setTimeout(() => {
+      if (!accRef.current) return;
+      sentKey.current = watchKey;
+      api('me', { action: 'demo', snapshot: demoSnapshot(accRef.current), active: document.visibilityState === 'visible' }).catch(() => {
+        sentKey.current = null;
+      });
+    }, 2000);
+    return () => window.clearTimeout(t);
+  }, [alerts, watchKey]);
+  useEffect(() => {
+    if (!alerts) return;
+    const beat = () => {
+      const a = accRef.current;
+      if (document.visibilityState === 'visible' && a && (a.positions.length || a.orders.length)) api('me', { action: 'demo', active: true }).catch(() => {});
+    };
+    const t = window.setInterval(beat, HEARTBEAT_MS);
+    document.addEventListener('visibilitychange', beat);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener('visibilitychange', beat);
+    };
+  }, [alerts]);
+
   const submitUid = useCallback(async (uid: string) => {
     try {
       setMe(await api<Me>('me', { action: 'uid', uid }));
@@ -115,28 +160,37 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const ensureWrite = useCallback(async (cur: Me): Promise<Me | string> => {
     if (cur.canWrite) return cur;
     const granted = inTelegram ? await requestWriteAccess() : import.meta.env.DEV;
-    if (!granted) return 'Разрешите боту писать вам — иначе напоминание не придёт';
+    if (!granted) return 'Разрешите боту писать вам — иначе уведомления не придут';
     const next = await api<Me>('me', { action: 'settings', canWrite: true });
     setMe(next);
     return next;
   }, []);
 
-  const setDigest = useCallback(
-    async (on: boolean) => {
+  // Переключатели уведомлений в боте: включение просит у Telegram разрешение писать.
+  const setBotSetting = useCallback(
+    async (field: 'digest' | 'demoAlerts', on: boolean) => {
       if (!me) return 'Нет связи с сервером';
       try {
         if (on) {
           const w = await ensureWrite(me);
           if (typeof w === 'string') return w;
         }
-        setMe((m) => (m ? { ...m, digest: on } : m));
-        setMe(await api<Me>('me', { action: 'settings', digest: on }));
+        setMe((m) => (m ? { ...m, [field]: on } : m));
+        setMe(await api<Me>('me', { action: 'settings', [field]: on }));
         return null;
       } catch (e) {
         return errText(e);
       }
     },
     [me, ensureWrite],
+  );
+  const setDigest = useCallback((on: boolean) => setBotSetting('digest', on), [setBotSetting]);
+  const setDemoAlerts = useCallback(
+    (on: boolean) => {
+      sentKey.current = null; // после включения сразу отправим копию счёта
+      return setBotSetting('demoAlerts', on);
+    },
+    [setBotSetting],
   );
 
   const toggleReminder = useCallback(
@@ -169,5 +223,5 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     }
   }, [me, ensureWrite]);
 
-  return <Ctx.Provider value={{ me, offline, partner, submitUid, setDigest, toggleReminder, allowBot }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ me, offline, partner, submitUid, setDigest, setDemoAlerts, toggleReminder, allowBot }}>{children}</Ctx.Provider>;
 }

@@ -3,12 +3,13 @@ import { db, inList } from './db.js';
 import { bot } from './tg.js';
 
 // true — доставлено. Если пользователь запретил боту писать, помечаем это в базе.
-export async function sendTo(tgId: number, text: string, markup?: object): Promise<boolean> {
+export async function sendTo(tgId: number, text: string, markup?: object, opts: { silent?: boolean } = {}): Promise<boolean> {
   const r = await bot('sendMessage', {
     chat_id: tgId,
     text,
     parse_mode: 'HTML',
     link_preview_options: { is_disabled: true },
+    ...(opts.silent ? { disable_notification: true } : {}),
     ...(markup ? { reply_markup: markup } : {}),
   });
   if (!r.ok && r.error_code === 403) await db(`users?tg_id=eq.${tgId}`, { method: 'PATCH', body: { can_write: false } });

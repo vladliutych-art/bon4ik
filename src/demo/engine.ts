@@ -1,6 +1,6 @@
 // Движок демо-торговли: сделки, лимитки, TP/SL и ликвидации. Чистые функции над копией счёта.
 
-import { fmtNum, fmtQty } from '../format';
+import { fmtNum, fmtQty } from '../format.js';
 import {
   LIMITS,
   MAKER_FEE,
@@ -17,7 +17,7 @@ import {
   type HistoryItem,
   type Instr,
   type Position,
-} from './model';
+} from './model.js';
 
 export class DemoError extends Error {}
 

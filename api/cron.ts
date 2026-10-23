@@ -1,6 +1,7 @@
-// Расписание (вызывает pg_cron из Supabase): напоминания о событиях каждые 5 минут
-// и утренний календарь в 9:00 по Минску (?digest=1).
+// Расписание (вызывает pg_cron из Supabase): напоминания о событиях каждые 5 минут,
+// утренний календарь в 9:00 по Минску (?digest=1) и демо-сделки каждую минуту (?demo=1).
 import { loadCalendar } from './calendar.js';
+import { runDemoWatch } from './_lib/demo.js';
 import { db, inList, type ReminderRow, type UserRow } from './_lib/db.js';
 import { fail, json } from './_lib/http.js';
 import { sendMany, sendTo } from './_lib/send.js';
@@ -15,6 +16,7 @@ export async function GET(req: Request): Promise<Response> {
   if (!process.env.CRON_SECRET || req.headers.get('authorization') !== `Bearer ${process.env.CRON_SECRET}`) return fail(401, 'нет доступа');
   const out: Record<string, unknown> = {};
   try {
+    if (new URL(req.url).searchParams.has('demo')) return json({ demo: await runDemoWatch() });
     out.reminders = await sendReminders();
     if (new URL(req.url).searchParams.has('digest')) out.digest = await sendDigest();
   } catch (e) {
