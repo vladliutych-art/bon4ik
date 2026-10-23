@@ -145,7 +145,7 @@ function Row({ row, onOpen }: { row: MarketRow; onOpen(): void }) {
   }
   const up = row.pct >= 0;
   return (
-    <button className="mk-row" onClick={onOpen}>
+    <button className="mk-row" onClick={onOpen} data-tour={row.base === 'BTC' && row.market === 'spot' ? 'market-btc' : undefined}>
       <span className="mk-icon" style={{ background: coinColor(row.base) }} aria-hidden="true">
         {row.base.replace(/X$/, '').slice(0, 4)}
       </span>

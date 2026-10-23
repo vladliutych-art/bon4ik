@@ -42,3 +42,9 @@
 .or-error { font-size: 13px; color: var(--down); margin-bottom: 8px; text-align: center; }
 
 .or-warn { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 12px; background: rgba(240, 86, 107, 0.1); border: 1px solid rgba(240, 86, 107, 0.25); font-size: 13px; line-height: 1.45; color: #ffc2cb; }
+
+.or-plan { display: flex; flex-direction: column; gap: 6px; }
+.or-plan > span { font-size: 12px; color: var(--muted); }
+.or-plan textarea { width: 100%; resize: vertical; min-height: 56px; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); color: var(--text); font: inherit; font-size: 13px; line-height: 1.45; }
+.or-plan textarea:focus { outline: none; border-color: #3a404c; }
+.or-plan small { font-size: 11px; color: #6b7381; }

@@ -1,40 +1,92 @@
-import { useState } from 'react';
+import bonchik from '../assets/bonchik.webp';
 import { isOwner } from '../access';
-import { Icon } from '../components/Icon';
-import { ALL_LESSONS, COURSE, UPCOMING } from '../learn/content';
+import { Icon, type IconName } from '../components/Icon';
+import { ALL_LESSONS, COURSE } from '../learn/content';
 import { levelOf, useLearn } from '../learn/LearnProvider';
+import type { Lesson, Module } from '../learn/types';
 import './learn.css';
 
 interface Props {
+  tourDone: boolean;
+  onTour(): void;
   onLesson(id: string): void;
   onExam(moduleId: string, extern: boolean): void;
   onCalculator(): void;
   onWhatNext(): void;
   onFindLevel(): void;
+  onReadMoney(): void;
   onCrashes(): void;
   onRefGuide(): void;
   onJournal(): void;
 }
 
-export function Learn({ onLesson, onExam, onCalculator, onWhatNext, onFindLevel, onCrashes, onRefGuide, onJournal }: Props) {
-  const { state, lessonOpen, examOpen, retakeIn, setAcademy, moduleOpen } = useLearn();
+type Next =
+  | { kind: 'tour' }
+  | { kind: 'lesson'; module: Module; lesson: Lesson }
+  | { kind: 'exam'; module: Module; wait: number }
+  | { kind: 'done' };
+
+// «Путь трейдера»: одна цепочка шагов по порядку и кнопка «Продолжить».
+export function Learn(p: Props) {
+  const { state, lessonOpen, retakeIn, setAcademy, moduleOpen } = useLearn();
   const done = ALL_LESSONS.filter((l) => state.lessons[l.id]).length;
   const lvl = levelOf(state.xp);
-  // Раскрыт первый модуль, где ещё есть что делать.
-  const current = COURSE.find((m) => !state.exams[m.id]?.passed) ?? COURSE[0];
-  const [open, setOpen] = useState<Set<string>>(new Set([current.id]));
-  const toggle = (id: string) => setOpen((s) => (s.has(id) ? new Set([...s].filter((x) => x !== id)) : new Set(s).add(id)));
+
+  const next: Next = (() => {
+    if (!p.tourDone) return { kind: 'tour' };
+    for (const m of COURSE) {
+      if (!moduleOpen(m.id)) continue;
+      const l = m.lessons.find((x) => !state.lessons[x.id]);
+      if (l) return { kind: 'lesson', module: m, lesson: l };
+      if (!state.exams[m.id]?.passed) return { kind: 'exam', module: m, wait: retakeIn(m.id) };
+    }
+    return { kind: 'done' };
+  })();
+
+  const go = () => {
+    if (next.kind === 'tour') p.onTour();
+    else if (next.kind === 'lesson') p.onLesson(next.lesson.id);
+    else if (next.kind === 'exam' && next.wait === 0) p.onExam(next.module.id, false);
+  };
+
+  const nextTitle =
+    next.kind === 'tour'
+      ? 'Знакомство с приложением'
+      : next.kind === 'lesson'
+        ? next.lesson.title
+        : next.kind === 'exam'
+          ? `Экзамен главы «${next.module.title}»`
+          : 'Путь пройден!';
+  const nextSub =
+    next.kind === 'tour'
+      ? 'Бончик покажет, где что находится — 5 минут'
+      : next.kind === 'lesson'
+        ? `Глава ${next.module.n} · ${next.lesson.minutes} мин`
+        : next.kind === 'exam'
+          ? next.wait > 0
+            ? `Пересдача через ${Math.ceil(next.wait / 60000)} мин — повторите ошибки`
+            : `${next.module.exam.take} вопросов · проходной 80%`
+          : 'Тренируйтесь на демо и в тренажёрах';
+
+  const tools: { icon: IconName; title: string; sub: string; tone: string; on(): void }[] = [
+    { icon: 'markets', title: 'Калькулятор позиции', sub: 'Объём под риск', tone: '', on: p.onCalculator },
+    { icon: 'markets', title: 'Что было дальше?', sub: 'Решение на истории', tone: 'ln-tool--next', on: p.onWhatNext },
+    { icon: 'info', title: 'Прочитай деньги', sub: 'ОИ, фандинг, лонги', tone: 'ln-tool--money', on: p.onReadMoney },
+    { icon: 'search', title: 'Найди уровень', sub: 'Поддержка и сопротивление', tone: 'ln-tool--level', on: p.onFindLevel },
+    { icon: 'info', title: 'Разборы обвалов', sub: state.crashes.length ? `Изучено: ${state.crashes.length}` : 'Реальные свечи Bybit', tone: 'ln-tool--crash', on: p.onCrashes },
+    { icon: 'news', title: 'Журнал и статистика', sub: 'Заметки, комиссии, винрейт', tone: '', on: p.onJournal },
+  ];
 
   return (
     <div className="screen">
       <header style={{ padding: '16px 16px 6px' }}>
-        <h1 className="h1">Академия BON4IK</h1>
+        <h1 className="h1">Путь трейдера</h1>
         <p className="muted" style={{ margin: '4px 0 0', fontSize: 13 }}>
-          Курс трейдинга: от устройства биржи до риск-менеджмента и фьючерсов
+          Шаг за шагом: от первой покупки до фьючерсов. Просто жмите «Продолжить».
         </p>
       </header>
 
-      <div className="scroll" style={{ padding: '8px 16px 16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div className="scroll" style={{ padding: '8px 16px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div className="ln-stats">
           <div>
             <small>Уровень</small>
@@ -63,145 +115,139 @@ export function Learn({ onLesson, onExam, onCalculator, onWhatNext, onFindLevel,
           </div>
         </div>
 
+        <section className="pa-next" aria-label="Следующий шаг">
+          <img src={bonchik} alt="" width={64} height={64} />
+          <div className="pa-next-text">
+            <small>{next.kind === 'done' ? 'Поздравляю!' : 'Следующий шаг'}</small>
+            <b>{nextTitle}</b>
+            <span>{nextSub}</span>
+          </div>
+          {next.kind !== 'done' && (
+            <button className="btn btn-accent btn-block" disabled={next.kind === 'exam' && next.wait > 0} onClick={go}>
+              Продолжить
+            </button>
+          )}
+        </section>
+
+        <div className="pa-path">
+          <PathNode
+            state={p.tourDone ? 'done' : 'current'}
+            title="Знакомство с приложением"
+            sub={p.tourDone ? 'Пройдено · можно пройти заново' : 'Бончик проведёт по экранам'}
+            onClick={p.onTour}
+          />
+          {COURSE.map((m) => {
+            const open = moduleOpen(m.id);
+            const exam = state.exams[m.id];
+            const lessonsDone = m.lessons.filter((l) => state.lessons[l.id]).length;
+            return (
+              <section key={m.id} className={`pa-chapter ${open ? '' : 'is-locked'}`}>
+                <div className="pa-chapter-head">
+                  <span className={`ln-badge ${exam?.passed ? 'is-done' : open ? 'is-on' : ''}`}>{exam?.passed ? <Icon name="check" size={16} stroke={3} /> : m.n}</span>
+                  <div>
+                    <b>
+                      Глава {m.n}. {m.title}
+                    </b>
+                    <small>
+                      {m.bonus ? '⭐ бонус · ' : ''}
+                      {lessonsDone} из {m.lessons.length} уроков{exam?.passed ? ` · экзамен ${exam.best}%` : ''}
+                      {m.unlocks === 'futures' && !exam?.passed ? ' · открывает фьючерсы' : ''}
+                    </small>
+                  </div>
+                </div>
+                {!open ? (
+                  <div className="ln-exam" style={{ borderColor: 'var(--accent)' }}>
+                    <div>
+                      <b>⭐ Бонусная глава</b>
+                      <small>Откроется после подтверждения регистрации на Bybit по ссылке BON4IK. Путь можно продолжать и без неё.</small>
+                    </div>
+                    <button className="pt-action" onClick={p.onRefGuide}>
+                      Как открыть
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    {m.lessons.map((l, i) => {
+                      const isDone = !!state.lessons[l.id];
+                      const isNext = next.kind === 'lesson' && next.lesson.id === l.id;
+                      const can = lessonOpen(l.id);
+                      return (
+                        <PathNode
+                          key={l.id}
+                          state={isDone ? 'done' : isNext ? 'current' : can ? 'open' : 'locked'}
+                          title={`${i + 1}. ${l.title}`}
+                          sub={isDone ? `Пройден · ${state.lessons[l.id].score}% с первой попытки` : state.practice[l.id] ? 'Осталась практика' : `${l.minutes} мин · ${l.summary}`}
+                          onClick={() => p.onLesson(l.id)}
+                        />
+                      );
+                    })}
+                    <PathNode
+                      state={exam?.passed ? 'done' : next.kind === 'exam' && next.module.id === m.id ? 'current' : m.lessons.every((l) => state.lessons[l.id]) ? 'open' : 'locked'}
+                      exam
+                      title="Экзамен главы"
+                      sub={exam?.passed ? `Сдан: ${exam.best}%` : `${m.exam.take} вопросов · проходной 80%`}
+                      onClick={() => p.onExam(m.id, false)}
+                      extra={
+                        !exam?.passed && !m.lessons.every((l) => state.lessons[l.id]) ? (
+                          <button className="pa-extern" onClick={() => p.onExam(m.id, true)}>
+                            Уже знаю — экстерном
+                          </button>
+                        ) : null
+                      }
+                    />
+                  </>
+                )}
+              </section>
+            );
+          })}
+        </div>
+
+        <h2 className="pa-h2">Инструменты</h2>
+        <div className="ln-tools">
+          {tools.map((t) => (
+            <button key={t.title} className={`ln-tool ${t.tone}`} onClick={t.on}>
+              <Icon name={t.icon} size={20} />
+              <b>{t.title}</b>
+              <small>{t.sub}</small>
+            </button>
+          ))}
+        </div>
+
         <div className="ln-mode">
           <div>
-            <b>Режим академии {state.academy ? 'включён' : 'выключен'}</b>
+            <b>Уроки строго по порядку: {state.academy ? 'да' : 'нет'}</b>
             <small>
               {isOwner
                 ? 'Вам как владельцу открыто всё.'
                 : state.academy
-                  ? 'Уроки по порядку; фьючерсы — после экзамена по риск-менеджменту.'
-                  : 'Всё открыто, обучение — по желанию.'}
+                  ? 'Следующий урок открывается после предыдущего, фьючерсы — после главы «Риск».'
+                  : 'Все уроки открыты, порядок — рекомендация.'}
             </small>
           </div>
           <button className="pt-action" onClick={() => setAcademy(!state.academy)}>
             {state.academy ? 'Выключить' : 'Включить'}
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
 
-        <div className="ln-tools">
-          <button className="ln-tool" onClick={onCalculator}>
-            <Icon name="markets" size={20} />
-            <b>Калькулятор позиции</b>
-            <small>Тренажёр: объём под риск</small>
-          </button>
-          <button className="ln-tool ln-tool--next" onClick={onWhatNext}>
-            <Icon name="markets" size={20} />
-            <b>Что было дальше?</b>
-            <small>Решение на реальной истории</small>
-          </button>
-          <button className="ln-tool ln-tool--level" onClick={onFindLevel}>
-            <Icon name="search" size={20} />
-            <b>Найди уровень</b>
-            <small>Поддержка и сопротивление</small>
-          </button>
-          <button className="ln-tool ln-tool--crash" onClick={onCrashes}>
-            <Icon name="info" size={20} />
-            <b>Разборы обвалов</b>
-            <small>{state.crashes.length ? `Изучено: ${state.crashes.length}` : 'Реальные свечи Bybit'}</small>
-          </button>
-          <button className="ln-tool" onClick={onJournal}>
-            <Icon name="news" size={20} />
-            <b>Журнал и статистика</b>
-            <small>Заметки к сделкам, винрейт</small>
-          </button>
-        </div>
+type NodeState = 'done' | 'current' | 'open' | 'locked';
 
-        {COURSE.map((m) => {
-          const lessonsDone = m.lessons.filter((l) => state.lessons[l.id]).length;
-          const exam = state.exams[m.id];
-          const isOpen = open.has(m.id);
-          const firstOpen = lessonOpen(m.lessons[0].id);
-          const wait = retakeIn(m.id);
-          const bonusLocked = !moduleOpen(m.id);
-          return (
-            <section key={m.id} className="ln-module">
-              <button className="ln-module-head" aria-expanded={isOpen} onClick={() => toggle(m.id)}>
-                <span className={`ln-badge ${exam?.passed ? 'is-done' : firstOpen ? 'is-on' : ''}`}>{exam?.passed ? <Icon name="check" size={16} stroke={3} /> : m.n}</span>
-                <span className="ln-module-title">
-                  <b>{m.title}</b>
-                  <small>
-                    {m.bonus ? '⭐ бонус · ' : ''}
-                    {lessonsDone} из {m.lessons.length} уроков{exam?.passed ? ` · экзамен ${exam.best}%` : ''}
-                  </small>
-                </span>
-                <Icon name={isOpen ? 'chevUp' : 'chevDown'} size={18} />
-              </button>
-              {isOpen && (
-                <div className="ln-module-body">
-                  <p className="ln-module-summary">{m.summary}</p>
-                  {bonusLocked && (
-                    <div className="ln-exam" style={{ borderColor: 'var(--accent)' }}>
-                      <div>
-                        <b>⭐ Бонусный модуль</b>
-                        <small>Откроется после подтверждения регистрации на Bybit по ссылке BON4IK.</small>
-                      </div>
-                      <button className="pt-action" onClick={onRefGuide}>
-                        Как открыть
-                      </button>
-                    </div>
-                  )}
-                  {m.lessons.map((l, k) => {
-                    const isDone = !!state.lessons[l.id];
-                    const can = lessonOpen(l.id);
-                    const inPractice = !!state.practice[l.id] && !isDone;
-                    return (
-                      <button key={l.id} className={`ln-lesson ${can ? '' : 'is-locked'}`} disabled={!can} onClick={() => onLesson(l.id)}>
-                        <span className={`ln-dot ${isDone ? 'is-done' : can ? 'is-on' : ''}`}>
-                          <Icon name={isDone ? 'check' : can ? 'next' : 'lock'} size={13} stroke={3} />
-                        </span>
-                        <span className="ln-lesson-text">
-                          <b>
-                            {k + 1}. {l.title}
-                          </b>
-                          <small>{isDone ? `Пройден · ${state.lessons[l.id].score}% с первой попытки` : inPractice ? 'Осталась практика' : `${l.minutes} мин · ${l.summary}`}</small>
-                        </span>
-                      </button>
-                    );
-                  })}
-                  <div className="ln-exam">
-                    <div>
-                      <b>Экзамен модуля</b>
-                      <small>
-                        {exam?.passed
-                          ? `Сдан: ${exam.best}%${exam.extern ? ' (экстерн)' : ''}`
-                          : wait > 0
-                            ? `Пересдача через ${Math.ceil(wait / 60000)} мин`
-                            : `${m.exam.take} вопросов · проходной 80%${m.unlocks === 'futures' ? ' · открывает фьючерсы' : ''}`}
-                      </small>
-                    </div>
-                    {examOpen(m.id) ? (
-                      <button className="pt-action" disabled={wait > 0} onClick={() => onExam(m.id, false)}>
-                        {exam?.passed ? 'Пересдать' : 'Сдать'}
-                      </button>
-                    ) : (
-                      !exam?.passed && (
-                        <button className="pt-action" disabled={wait > 0} onClick={() => onExam(m.id, true)}>
-                          Экстерном
-                        </button>
-                      )
-                    )}
-                  </div>
-                </div>
-              )}
-            </section>
-          );
-        })}
-
-        {UPCOMING.map((u) => (
-          <section key={u.n} className="ln-module is-soon">
-            <div className="ln-module-head">
-              <span className="ln-badge">{u.n}</span>
-              <span className="ln-module-title">
-                <b>{u.title}</b>
-                <small>
-                  {u.lessons} уроков · готовится{u.bonus ? ' · бонусный модуль' : ''}
-                </small>
-              </span>
-              <Icon name="lock" size={16} />
-            </div>
-          </section>
-        ))}
+function PathNode({ state, title, sub, onClick, exam, extra }: { state: NodeState; title: string; sub: string; onClick(): void; exam?: boolean; extra?: React.ReactNode }) {
+  const icon: IconName = state === 'done' ? 'check' : state === 'locked' ? 'lock' : exam ? 'learn' : 'next';
+  return (
+    <div className={`pa-node is-${state} ${exam ? 'is-exam' : ''}`}>
+      <span className="pa-dot" aria-hidden="true">
+        <Icon name={icon} size={14} stroke={3} />
+      </span>
+      <div className="pa-node-body">
+        <button className="pa-node-btn" disabled={state === 'locked'} onClick={onClick}>
+          <b>{title}</b>
+          <small>{state === 'current' ? `▶ Вы здесь · ${sub}` : sub}</small>
+        </button>
+        {extra}
       </div>
     </div>
   );

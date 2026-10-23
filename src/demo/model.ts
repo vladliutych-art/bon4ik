@@ -53,6 +53,7 @@ export interface Order extends Instr {
   tp?: number;
   sl?: number;
   at: number;
+  note?: string; // план сделки, записанный перед входом
 }
 
 export type HistoryKind = 'buy' | 'sell' | 'open' | 'close' | 'tp' | 'sl' | 'liq';
@@ -66,6 +67,7 @@ export interface HistoryItem extends Instr {
   qty: number;
   fee: number;
   pnl?: number;
+  note?: string; // план сделки, записанный перед входом
 }
 
 export interface Account {

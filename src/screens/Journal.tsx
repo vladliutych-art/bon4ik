@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { TopBar } from '../components/TopBar';
 import { useDemo } from '../demo/DemoProvider';
 import type { HistoryItem } from '../demo/model';
-import { tradeStats } from '../demo/stats';
+import { feeStats, tradeStats } from '../demo/stats';
 import { fmtNum, fmtQty } from '../format';
 import { useLearn, type JournalNote } from '../learn/LearnProvider';
 import '../components/portfolio.css';
@@ -26,6 +26,7 @@ export function Journal({ onBack }: { onBack(): void }) {
   const { state, setNote } = useLearn();
   if (!acc) return <div className="state">Загружаем…</div>;
   const st = tradeStats(acc);
+  const fees = feeStats(acc);
   const signed = (v: number) => `${v >= 0 ? '+' : '−'}${fmtNum(Math.abs(v), 2)}`;
 
   return (
@@ -69,6 +70,19 @@ export function Journal({ onBack }: { onBack(): void }) {
             <small>В журнале</small>
             <b>{Object.keys(state.notes).length} зап.</b>
           </div>
+        </div>
+
+        <div className="card jr-fees">
+          <div className="ls-practice-label">Комиссии</div>
+          <p>
+            Всего ушло на комиссии: <b className="num">{fmtNum(fees.total, 2)} USDT</b>
+          </p>
+          {fees.takerTrades > 0 && (
+            <p>
+              {fees.takerTrades} фьючерсных сделок прошли по рынку. Лимитными ордерами вы сэкономили бы ≈ <b className="num up">{fmtNum(fees.saving, 2)} USDT</b>.
+            </p>
+          )}
+          <p className="muted">Фандинг в демо не начисляется. На реальной бирже его тоже стоит считать.</p>
         </div>
 
         {st.lossStreak >= 3 && (
@@ -115,6 +129,12 @@ function Entry({ item: h, note, onSave }: { item: HistoryItem; note?: JournalNot
       </div>
       <div className="pt-time">{new Date(h.t).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</div>
 
+      {h.note && (
+        <p style={{ margin: '8px 0 0', fontSize: 13, lineHeight: 1.45, color: '#c9ced6' }}>
+          <span className="pt-badge" style={{ marginRight: 6 }}>План</span>
+          {h.note}
+        </p>
+      )}
       {!editing && note && (
         <p style={{ margin: '8px 0 0', fontSize: 13, lineHeight: 1.45, color: '#c9ced6' }}>
           {note.mood && <span className="pt-badge" style={{ marginRight: 6 }}>{note.mood}</span>}

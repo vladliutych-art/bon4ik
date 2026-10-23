@@ -3,6 +3,7 @@ import { StaticChart, type ChartMarker } from '../components/StaticChart';
 import { TopBar } from '../components/TopBar';
 import { fmtNum } from '../format';
 import { randomSample, sampleTitle, type Sample } from '../learn/history';
+import { simulate, skipVerdict, type Dir, type Outcome } from '../learn/sim';
 import { track } from '../learn/track';
 import { haptic, hapticNotify } from '../telegram';
 import './learn.css';
@@ -11,38 +12,6 @@ const VISIBLE = 80;
 const TOTAL = 120;
 const STOPS = [1, 2, 3, 5];
 const RS = [1, 2, 3];
-
-type Dir = 'long' | 'short' | 'skip';
-
-interface Outcome {
-  r: number; // результат в R (риск = 1)
-  exitIdx: number; // индекс свечи выхода в полном окне
-  exitPrice: number;
-  how: 'tp' | 'sl' | 'time' | 'skip';
-  maxUp: number; // % от входа
-  maxDown: number;
-}
-
-function simulate(s: Sample, dir: Dir, stopPct: number, rMult: number): Outcome {
-  const entry = s.candles[VISIBLE - 1].close;
-  const future = s.candles.slice(VISIBLE);
-  const maxUp = (Math.max(...future.map((c) => c.high)) / entry - 1) * 100;
-  const maxDown = (Math.min(...future.map((c) => c.low)) / entry - 1) * 100;
-  const lastIdx = s.candles.length - 1;
-  if (dir === 'skip') return { r: 0, exitIdx: lastIdx, exitPrice: s.candles[lastIdx].close, how: 'skip', maxUp, maxDown };
-  const long = dir === 'long';
-  const sl = entry * (1 + ((long ? -1 : 1) * stopPct) / 100);
-  const tp = entry * (1 + ((long ? 1 : -1) * stopPct * rMult) / 100);
-  for (let i = 0; i < future.length; i++) {
-    const c = future[i];
-    // Стоп проверяем первым — осторожная оценка, если в одной свече задеты оба уровня.
-    if (long ? c.low <= sl : c.high >= sl) return { r: -1, exitIdx: VISIBLE + i, exitPrice: sl, how: 'sl', maxUp, maxDown };
-    if (long ? c.high >= tp : c.low <= tp) return { r: rMult, exitIdx: VISIBLE + i, exitPrice: tp, how: 'tp', maxUp, maxDown };
-  }
-  const close = s.candles[lastIdx].close;
-  const movePct = ((close / entry - 1) * 100) * (long ? 1 : -1);
-  return { r: movePct / stopPct, exitIdx: lastIdx, exitPrice: close, how: 'time', maxUp, maxDown };
-}
 
 // Тренажёр: реальный отрезок истории, решение «лонг / шорт / пропустить», затем — что было дальше.
 export function WhatNext({ onBack }: { onBack(): void }) {
@@ -65,13 +34,11 @@ export function WhatNext({ onBack }: { onBack(): void }) {
 
   const reveal = () => {
     if (!sample || !dir) return;
-    const o = simulate(sample, dir, stopPct, rMult);
+    const o = simulate(sample.candles, VISIBLE, dir, stopPct, rMult);
     setOutcome(o);
     hapticNotify(o.r > 0 ? 'success' : o.r < 0 ? 'error' : 'warning');
-    if (dir !== 'skip') {
-      setSession((s) => ({ n: s.n + 1, r: s.r + o.r, wins: s.wins + (o.r > 0 ? 1 : 0) }));
-      track({ k: 'next' });
-    }
+    if (dir !== 'skip') setSession((s) => ({ n: s.n + 1, r: s.r + o.r, wins: s.wins + (o.r > 0 ? 1 : 0) }));
+    track({ k: 'next' }); // пропуск — тоже решение
   };
 
   const entry = sample ? sample.candles[VISIBLE - 1].close : 0;
@@ -94,7 +61,7 @@ export function WhatNext({ onBack }: { onBack(): void }) {
 
   const verdict = outcome
     ? outcome.how === 'skip'
-      ? `Вы остались вне рынка. Дальше цена ходила от ${fmtNum(outcome.maxDown, 1)}% до +${fmtNum(outcome.maxUp, 1)}%.`
+      ? skipVerdict(sample!.candles, VISIBLE, stopPct, rMult).text
       : outcome.how === 'tp'
         ? `Тейк-профит через ${outcome.exitIdx - VISIBLE + 1} свеч. — +${rMult}R.`
         : outcome.how === 'sl'

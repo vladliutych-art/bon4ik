@@ -155,7 +155,7 @@ export function Portfolio({ view, symbol, market, livePrices, empty }: Props) {
                 {h.base}
                 <span className="pt-badge">{h.market === 'stocks' ? 'АКЦИЯ' : 'СПОТ'}</span>
               </b>
-              <button className="pt-action" disabled={!cur || h.qty <= 0} onClick={() => {
+              <button className="pt-action" data-tour="sell-all" disabled={!cur || h.qty <= 0} onClick={() => {
                   if (!cur) return;
                   act((a) => spotSell(a, h, 'market', cur, h.qty));
                   track({ k: 'trade', d: { m: h.market, sym: h.symbol, side: 'sell', type: 'market', usd: h.qty * cur, pct: 0 } });

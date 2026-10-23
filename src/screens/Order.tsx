@@ -41,7 +41,7 @@ export function Order({ market, symbol, intent, onBack, onDone, onExtern, onOpen
   const inst = useInstrument(category, symbol);
   const ticker = useTicker(category, symbol);
   const { acc, act, prices } = useDemo();
-  const { futuresOpen } = useLearn();
+  const { futuresOpen, academyOn } = useLearn();
 
   const base = inst?.baseCoin || symbol.replace(/USDT$/, '');
   const shown = displayBase(base, market === 'stocks');
@@ -59,6 +59,9 @@ export function Order({ market, symbol, intent, onBack, onDone, onExtern, onOpen
   const [tpStr, setTpStr] = useState('');
   const [slStr, setSlStr] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [plan, setPlan] = useState('');
+  // В режиме академии фьючерсная сделка — только с планом и стоп-лоссом.
+  const planRequired = academyOn && fut;
 
   const levs = LEVERAGES.filter((l) => l <= maxLev);
   useEffect(() => {
@@ -83,6 +86,7 @@ export function Order({ market, symbol, intent, onBack, onDone, onExtern, onOpen
 
   const setPercent = (p: number) => {
     setPct(p);
+    track({ k: 'ui', id: `pct${p}` });
     haptic();
     let v: number;
     if (!fut && side === 'sell') v = available * (p / 100);
@@ -160,9 +164,13 @@ export function Order({ market, symbol, intent, onBack, onDone, onExtern, onOpen
       if (!(amount > 0)) throw new DemoError(fut ? 'Укажите маржу' : side === 'buy' ? 'Укажите сумму' : 'Укажите количество');
       if (tp !== undefined && !(tp > 0)) throw new DemoError('Проверьте тейк-профит');
       if (sl !== undefined && !(sl > 0)) throw new DemoError('Проверьте стоп-лосс');
-      if (fut) act((a) => futOpen(a, instr, { side: futSide, type, price, margin: amount, lev, tp, sl }));
-      else if (side === 'buy') act((a) => spotBuy(a, instr, type, price, amount));
-      else act((a) => spotSell(a, instr, type, price, amount));
+      if (planRequired && sl === undefined) throw new DemoError('В режиме академии поставьте стоп-лосс — где ваша идея отменяется');
+      if (planRequired && plan.trim().length < 10) throw new DemoError('Запишите план сделки: почему входите и что делаете, если цена пойдёт против');
+      const note = plan.trim() || undefined;
+      if (fut) act((a) => futOpen(a, instr, { side: futSide, type, price, margin: amount, lev, tp, sl, note }));
+      else if (side === 'buy') act((a) => spotBuy(a, instr, type, price, amount, undefined, note));
+      else act((a) => spotSell(a, instr, type, price, amount, undefined, note));
+      if (note) track({ k: 'note' });
       track({
         k: 'trade',
         d: {
@@ -271,7 +279,7 @@ export function Order({ market, symbol, intent, onBack, onDone, onExtern, onOpen
           </div>
           <div className="or-pcts">
             {PERCENTS.map((p) => (
-              <button key={p} className="chip" aria-pressed={pct === p} onClick={() => setPercent(p)}>
+              <button key={p} className="chip" aria-pressed={pct === p} onClick={() => setPercent(p)} data-tour={`order-pct${p}`}>
                 {p}%
               </button>
             ))}
@@ -316,6 +324,20 @@ export function Order({ market, symbol, intent, onBack, onDone, onExtern, onOpen
           </dl>
         )}
 
+        <label className="or-plan">
+          <span>
+            План сделки{planRequired ? ' (обязательно в режиме академии)' : ' — по желанию'}
+          </span>
+          <textarea
+            maxLength={140}
+            rows={2}
+            placeholder="Почему вхожу? Где идея отменяется? Что делаю, если цена пойдёт против?"
+            value={plan}
+            onChange={(e) => setPlan(e.target.value)}
+          />
+          <small>План попадёт в журнал сделок — потом сравните его с тем, что вышло.</small>
+        </label>
+
         {warnings.length > 0 && (
           <div className="or-warn" role="status">
             {warnings.map((w) => (
@@ -336,7 +358,7 @@ export function Order({ market, symbol, intent, onBack, onDone, onExtern, onOpen
             {error}
           </div>
         )}
-        <button className="btn btn-block" style={{ background: accent, borderColor: accent, color: 'var(--bg)' }} onClick={submit}>
+        <button className="btn btn-block" style={{ background: accent, borderColor: accent, color: 'var(--bg)' }} onClick={submit} data-tour="order-submit">
           {ctaLabel} · демо
         </button>
       </div>

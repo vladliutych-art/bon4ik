@@ -52,6 +52,8 @@ export function practiceDone(check: PracticeCheck, since: number, events: Stampe
       return after.filter((e) => e.k === 'lvl').length >= check.solved;
     case 'trainer-next':
       return after.filter((e) => e.k === 'next').length >= check.trades;
+    case 'trainer-money':
+      return after.filter((e) => e.k === 'money').length >= check.decisions;
     case 'crash-review':
       return new Set(after.flatMap((e) => (e.k === 'crash' ? [e.id] : []))).size >= check.n;
   }
@@ -62,6 +64,7 @@ export function practiceProgress(check: PracticeCheck, since: number, events: St
   const count = (k: string) => events.filter((e) => e.at >= since && e.k === k).length;
   if (check.kind === 'calculator') return `Решено задач: ${Math.min(count('calc'), check.solved)} из ${check.solved}`;
   if (check.kind === 'trainer-level') return `Точных уровней: ${Math.min(count('lvl'), check.solved)} из ${check.solved}`;
+  if (check.kind === 'trainer-money') return `Решений: ${Math.min(count('money'), check.decisions)} из ${check.decisions}`;
   if (check.kind === 'trainer-next') return `Решений: ${Math.min(count('next'), check.trades)} из ${check.trades}`;
   if (check.kind === 'crash-review') {
     const n = new Set(events.flatMap((e) => (e.at >= since && e.k === 'crash' ? [e.id] : []))).size;

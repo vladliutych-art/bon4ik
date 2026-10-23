@@ -9,6 +9,8 @@ import { type ChartLine } from '../components/PriceChart';
 import { TopBar } from '../components/TopBar';
 import { TradesView } from '../components/TradesView';
 import { useDemo } from '../demo/DemoProvider';
+import { NewsCard } from '../components/NewsCard';
+import { nextBigEvent, timeLeft, useCalendar, useFeed } from '../news/data';
 import { track } from '../learn/track';
 import { priceKey } from '../demo/model';
 import { decimalsFromTick, fmtCompact, fmtNum, fmtPct, groupDigits } from '../format';
@@ -32,9 +34,10 @@ interface Props {
   onToggleFavorite(): void;
   onBack(): void;
   onTrade(intent: 'buy' | 'sell'): void;
+  onCoin(market: Market, symbol: string): void;
 }
 
-export function Asset({ market, symbol, favorite, onToggleFavorite, onBack, onTrade }: Props) {
+export function Asset({ market, symbol, favorite, onToggleFavorite, onBack, onTrade, onCoin }: Props) {
   const category = marketCategory[market];
   const inst = useInstrument(category, symbol);
   const ticker = useTicker(category, symbol);
@@ -51,6 +54,11 @@ export function Asset({ market, symbol, favorite, onToggleFavorite, onBack, onTr
   const up = pct >= 0;
   const name = coinName(base);
   const { acc } = useDemo();
+  const feed = useFeed();
+  const cal = useCalendar();
+  const event = nextBigEvent(cal.data);
+  const newsKey = base.replace(/X$/, '');
+  const coinNews = feed.data?.filter((n) => n.coins.some((c) => c.key === newsKey)).slice(0, 4) ?? [];
   const fut = market === 'fut';
 
   const mine = acc
@@ -103,7 +111,15 @@ export function Asset({ market, symbol, favorite, onToggleFavorite, onBack, onTr
       />
 
       <div className="scroll">
-        <div className="as-price">
+        {event && (
+          <div className="nw-banner" role="status">
+            <Icon name="info" size={18} />
+            <span>
+              {timeLeft(event.at)} — {event.title}. Возможна резкая волатильность: уменьшите размер и плечо.
+            </span>
+          </div>
+        )}
+        <div className="as-price" data-tour="asset-price">
           <div>
             <div className={`num as-last ${up ? 'up' : 'down'}`}>{ticker ? groupDigits(ticker.lastPrice) : '—'}</div>
             <div className={`num as-change ${up ? 'up' : 'down'}`}>
@@ -130,6 +146,7 @@ export function Asset({ market, symbol, favorite, onToggleFavorite, onBack, onTr
           {TIMEFRAMES.map((t) => (
             <button
               key={t.id}
+              data-tour={`tf-${t.id}`}
               aria-pressed={tf === t.id}
               onClick={() => {
                 if (t.id !== tf) track({ k: 'tf' });
@@ -141,7 +158,7 @@ export function Asset({ market, symbol, favorite, onToggleFavorite, onBack, onTr
           ))}
         </div>
 
-        <div style={{ margin: '0 8px 0 16px' }}>
+        <div style={{ margin: '0 8px 0 16px' }} data-tour="asset-chart">
           <PriceChart
             category={category}
             symbol={symbol}
@@ -153,10 +170,19 @@ export function Asset({ market, symbol, favorite, onToggleFavorite, onBack, onTr
         </div>
 
         {(hasOpen || hasOrders) && (
-          <section className="as-mine" aria-label="Ваши сделки">
+          <section className="as-mine" aria-label="Ваши сделки" data-tour="asset-mine">
             <h2>Ваши сделки · демо</h2>
             {hasOpen && <Portfolio view="open" symbol={symbol} market={market} livePrices={last ? { [priceKey(market, symbol)]: last } : undefined} />}
             {hasOrders && <Portfolio view="orders" symbol={symbol} market={market} livePrices={last ? { [priceKey(market, symbol)]: last } : undefined} />}
+          </section>
+        )}
+
+        {coinNews.length > 0 && (
+          <section className="nw-asset" aria-label={`Новости по ${shown}`}>
+            <h2>Новости по {shown}</h2>
+            {coinNews.map((n) => (
+              <NewsCard key={n.id} item={n} compact onCoin={onCoin} />
+            ))}
           </section>
         )}
 
@@ -173,6 +199,7 @@ export function Asset({ market, symbol, favorite, onToggleFavorite, onBack, onTr
         <div className="underline-tabs" role="tablist" style={{ padding: '4px 16px 0' }}>
           <button
             role="tab"
+            data-tour="asset-book"
             aria-selected={tab === 'book'}
             onClick={() => {
               setTab('book');
@@ -201,7 +228,7 @@ export function Asset({ market, symbol, favorite, onToggleFavorite, onBack, onTr
 
       <div className="bottombar">
         <div style={{ display: 'flex', gap: 10 }}>
-          <button className="btn" style={{ flex: 1, background: 'var(--up)', borderColor: 'var(--up)', color: 'var(--bg)' }} onClick={() => onTrade('buy')}>
+          <button className="btn" style={{ flex: 1, background: 'var(--up)', borderColor: 'var(--up)', color: 'var(--bg)' }} onClick={() => onTrade('buy')} data-tour="asset-buy">
             {fut ? 'Лонг ▲' : 'Купить'}
           </button>
           <button className="btn" style={{ flex: 1, background: 'var(--down)', borderColor: 'var(--down)', color: 'var(--bg)' }} onClick={() => onTrade('sell')}>

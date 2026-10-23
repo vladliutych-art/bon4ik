@@ -1,0 +1,44 @@
+.nw-list { padding: 6px 16px 20px; display: flex; flex-direction: column; gap: 10px; }
+
+.nw-card { padding: 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line-soft); }
+.nw-card.is-important { border-color: rgba(240, 86, 107, 0.35); }
+.nw-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
+.nw-src { font-weight: 600; color: #c9ced6; }
+.nw-badge { font-size: 10px; font-weight: 700; letter-spacing: 0.3px; padding: 2px 6px; border-radius: 5px; }
+.nw-badge--hot { background: var(--down); color: var(--bg); }
+.nw-badge--bybit { background: rgba(255, 181, 71, 0.18); color: var(--warn); }
+.nw-title { display: block; width: 100%; margin-top: 8px; padding: 0; border: 0; background: none; text-align: left; font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--text); }
+.nw-summary { margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: #b8bec9; }
+.nw-foot { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.nw-coin { height: 26px; padding: 0 8px; border-radius: 6px; border: 0; background: var(--surface-2); color: var(--text); font-size: 11px; font-weight: 600; }
+.nw-coin:not(:disabled):hover { background: var(--line); }
+.nw-open { margin-left: auto; display: flex; align-items: center; gap: 4px; height: 26px; padding: 0; border: 0; background: none; color: var(--accent); font-size: 12px; font-weight: 600; }
+.nw-credit { margin: 4px 0 0; font-size: 11px; line-height: 1.45; color: #6b7381; text-align: center; }
+
+.nw-cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.nw-toggle { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.nw-lesson {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(91, 209, 255, 0.25);
+  background: rgba(91, 209, 255, 0.08); color: #a9e6ff; font-size: 13px; font-weight: 600; text-align: left;
+}
+.nw-lesson span { flex: 1; }
+.nw-day { margin: 6px 0 6px; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: capitalize; }
+.nw-events { border-radius: 14px; background: var(--surface); overflow: hidden; }
+.nw-event { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--line-soft); }
+.nw-event:last-child { border-bottom: 0; }
+.nw-event.is-past { opacity: 0.5; }
+.nw-time { width: 44px; flex: none; font-size: 13px; font-weight: 600; padding-top: 1px; }
+.nw-event-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.nw-event-body b { font-size: 14px; line-height: 1.35; }
+.nw-event-body small { font-size: 12px; color: var(--muted); }
+.nw-left { color: var(--accent) !important; }
+.nw-impact { letter-spacing: 1px; font-weight: 700; }
+.nw-impact--high { color: var(--down); }
+.nw-impact--medium { color: var(--warn); }
+.nw-impact--bybit { color: var(--warn); letter-spacing: 0; }
+
+/* Экран монеты */
+.nw-banner { display: flex; gap: 10px; align-items: center; margin: 0 16px 10px; padding: 10px 12px; border-radius: 12px; background: rgba(255, 181, 71, 0.12); border: 1px solid rgba(255, 181, 71, 0.3); color: #ffd596; font-size: 13px; line-height: 1.4; }
+.nw-banner svg { flex: none; }
+.nw-asset { margin: 14px 16px 0; display: flex; flex-direction: column; gap: 8px; }
+.nw-asset h2 { margin: 0; font-size: 14px; font-weight: 700; }

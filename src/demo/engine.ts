@@ -71,7 +71,7 @@ function checkOrderLimit(acc: Account) {
 
 // ---------- Спот и акции ----------
 
-export function spotBuy(src: Account, instr: Instr, type: OrderType, price: number, usdt: number, t = Date.now()): Result {
+export function spotBuy(src: Account, instr: Instr, type: OrderType, price: number, usdt: number, t = Date.now(), note?: string): Result {
   const acc = structuredClone(src);
   if (!(usdt >= MIN_SPOT_USDT)) throw new DemoError(`Минимальная сумма — ${MIN_SPOT_USDT} USDT`);
   if (!(price > 0)) throw new DemoError('Укажите цену');
@@ -81,15 +81,15 @@ export function spotBuy(src: Account, instr: Instr, type: OrderType, price: numb
   acc.balance -= usdt + fee;
   if (type === 'market') {
     addHolding(acc, instr, qty, price);
-    addHistory(acc, { ...instr, t, kind: 'buy', price, qty, fee });
+    addHistory(acc, { ...instr, t, kind: 'buy', price, qty, fee, note });
     return { acc, events: [{ tone: 'ok', text: `Куплено ${fmtQty(qty)} ${instr.base} по ${fmtNum(price, instr.dp)}` }] };
   }
   checkOrderLimit(acc);
-  acc.orders.push({ ...instr, id: newId(), side: 'buy', price, qty, reserved: usdt + fee, at: t });
+  acc.orders.push({ ...instr, id: newId(), side: 'buy', price, qty, reserved: usdt + fee, at: t, note });
   return { acc, events: [{ tone: 'ok', text: `Лимитный ордер на покупку ${instr.base} по ${fmtNum(price, instr.dp)} выставлен` }] };
 }
 
-export function spotSell(src: Account, instr: Instr, type: OrderType, price: number, qty: number, t = Date.now()): Result {
+export function spotSell(src: Account, instr: Instr, type: OrderType, price: number, qty: number, t = Date.now(), note?: string): Result {
   const acc = structuredClone(src);
   if (!(price > 0)) throw new DemoError('Укажите цену');
   if (!(qty > 0)) throw new DemoError('Укажите количество');
@@ -97,7 +97,7 @@ export function spotSell(src: Account, instr: Instr, type: OrderType, price: num
   const h = acc.holdings.find((x) => x.symbol === instr.symbol);
   if (!h || h.qty + EPS < qty) throw new DemoError(`Недостаточно ${instr.base} в портфеле`);
   if (type === 'market') {
-    const events = [sellNow(acc, h, Math.min(qty, h.qty), price, t)];
+    const events = [sellNow(acc, h, Math.min(qty, h.qty), price, t, false, note)];
     dropEmptyHoldings(acc);
     return { acc, events };
   }
@@ -105,18 +105,18 @@ export function spotSell(src: Account, instr: Instr, type: OrderType, price: num
   const q = Math.min(qty, h.qty);
   h.qty -= q;
   h.locked += q;
-  acc.orders.push({ ...instr, id: newId(), side: 'sell', price, qty: q, reserved: 0, at: t });
+  acc.orders.push({ ...instr, id: newId(), side: 'sell', price, qty: q, reserved: 0, at: t, note });
   return { acc, events: [{ tone: 'ok', text: `Лимитный ордер на продажу ${instr.base} по ${fmtNum(price, instr.dp)} выставлен` }] };
 }
 
-function sellNow(acc: Account, h: Account['holdings'][number], qty: number, price: number, t: number, fromLocked = false): DemoEvent {
+function sellNow(acc: Account, h: Account['holdings'][number], qty: number, price: number, t: number, fromLocked = false, note?: string): DemoEvent {
   const proceeds = qty * price;
   const fee = proceeds * SPOT_FEE;
   const pnl = (price - h.avg) * qty - fee;
   if (fromLocked) h.locked -= qty;
   else h.qty -= qty;
   acc.balance += proceeds - fee;
-  addHistory(acc, { market: h.market, symbol: h.symbol, base: h.base, dp: h.dp, t, kind: 'sell', price, qty, fee, pnl });
+  addHistory(acc, { market: h.market, symbol: h.symbol, base: h.base, dp: h.dp, t, kind: 'sell', price, qty, fee, pnl, note });
   return { tone: pnl >= 0 ? 'ok' : 'warn', text: `Продано ${fmtQty(qty)} ${h.base} по ${fmtNum(price, h.dp)} · ${usd(pnl)}` };
 }
 
@@ -130,6 +130,7 @@ export interface FutParams {
   lev: number;
   tp?: number;
   sl?: number;
+  note?: string;
 }
 
 export function validateTpSl(side: FutSide, price: number, lev: number, tp?: number, sl?: number) {
@@ -159,19 +160,19 @@ export function futOpen(src: Account, instr: Instr, p: FutParams, t = Date.now()
   if (p.type === 'limit') {
     checkOrderLimit(acc);
     acc.balance -= p.margin + fee;
-    acc.orders.push({ ...instr, id: newId(), side: p.side, price: p.price, qty, reserved: p.margin + fee, lev: p.lev, margin: p.margin, tp: p.tp, sl: p.sl, at: t });
+    acc.orders.push({ ...instr, id: newId(), side: p.side, price: p.price, qty, reserved: p.margin + fee, lev: p.lev, margin: p.margin, tp: p.tp, sl: p.sl, at: t, note: p.note });
     return { acc, events: [{ tone: 'ok', text: `Лимитный ${sideRu(p.side)} ${instr.base} по ${fmtNum(p.price, instr.dp)} выставлен` }] };
   }
   if (acc.positions.length >= LIMITS.positions) throw new DemoError(`Не больше ${LIMITS.positions} открытых позиций`);
   acc.balance -= p.margin + fee;
-  const pos = openPosition(acc, instr, p.side, p.price, qty, p.lev, p.margin, fee, t, p.tp, p.sl);
+  const pos = openPosition(acc, instr, p.side, p.price, qty, p.lev, p.margin, fee, t, p.tp, p.sl, p.note);
   return { acc, events: [{ tone: 'ok', text: `Открыт ${sideRu(pos.side)} ${p.lev}x ${instr.base} по ${fmtNum(p.price, instr.dp)}` }] };
 }
 
-function openPosition(acc: Account, instr: Instr, side: FutSide, price: number, qty: number, lev: number, margin: number, fee: number, t: number, tp?: number, sl?: number) {
+function openPosition(acc: Account, instr: Instr, side: FutSide, price: number, qty: number, lev: number, margin: number, fee: number, t: number, tp?: number, sl?: number, note?: string) {
   const pos: Position = { ...instr, id: newId(), side, qty, entry: price, lev, margin, liq: liquidationPrice(side, price, lev), tp, sl, at: t };
   acc.positions.push(pos);
-  addHistory(acc, { ...instr, t, kind: 'open', side, price, qty, fee });
+  addHistory(acc, { ...instr, t, kind: 'open', side, price, qty, fee, note });
   return pos;
 }
 
@@ -239,17 +240,17 @@ export function processTicks(src: Account, key: string, ticks: Tick[]): Result {
       acc.orders = acc.orders.filter((x) => x.id !== o.id);
       if (o.side === 'buy') {
         addHolding(acc, o, o.qty, o.price);
-        addHistory(acc, { market: o.market, symbol: o.symbol, base: o.base, dp: o.dp, t: k.t, kind: 'buy', price: o.price, qty: o.qty, fee: o.reserved - o.qty * o.price });
+        addHistory(acc, { market: o.market, symbol: o.symbol, base: o.base, dp: o.dp, t: k.t, kind: 'buy', price: o.price, qty: o.qty, fee: o.reserved - o.qty * o.price, note: o.note });
         events.push({ tone: 'ok', text: `Лимитка исполнена: куплено ${fmtQty(o.qty)} ${o.base} по ${fmtNum(o.price, o.dp)}` });
       } else if (o.side === 'sell') {
         const h = acc.holdings.find((x) => x.symbol === o.symbol);
         if (h) {
-          const ev = sellNow(acc, h, o.qty, o.price, k.t, true);
+          const ev = sellNow(acc, h, o.qty, o.price, k.t, true, o.note);
           events.push({ ...ev, text: `Лимитка исполнена: п${ev.text.slice(1)}` });
         }
       } else {
         const fee = o.reserved - (o.margin ?? 0);
-        const pos = openPosition(acc, o, o.side, o.price, o.qty, o.lev ?? 1, o.margin ?? 0, fee, k.t, o.tp, o.sl);
+        const pos = openPosition(acc, o, o.side, o.price, o.qty, o.lev ?? 1, o.margin ?? 0, fee, k.t, o.tp, o.sl, o.note);
         events.push({ tone: 'ok', text: `Лимитка исполнена: открыт ${sideRu(pos.side)} ${pos.lev}x ${o.base} по ${fmtNum(o.price, o.dp)}` });
       }
     }

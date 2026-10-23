@@ -8,15 +8,11 @@ import { m6 } from './m6';
 import { m7 } from './m7';
 import { m8 } from './m8';
 
-export const COURSE: Module[] = [m1, m2, m3, m4, m5, m6, m7, m8];
+// Порядок пути: от простого к сложному — фьючерсы ближе к концу, после риска, психологии и анализа.
+export const COURSE: Module[] = [m1, m2, m3, m7, m5, m6, m4, m8];
 
 // Модули, которые ещё пишутся: показываем в программе курса с пометкой «готовится».
-export const UPCOMING: { n: number; title: string; lessons: number; bonus?: boolean }[] = [
-  { n: 5, title: 'Технический анализ', lessons: 6, bonus: true },
-  { n: 6, title: 'Новости и фундамент', lessons: 4, bonus: true },
-  { n: 7, title: 'Психология трейдинга', lessons: 4 },
-  { n: 8, title: 'Акции и сектор AI', lessons: 3, bonus: true },
-];
+export const UPCOMING: { n: number; title: string; lessons: number; bonus?: boolean }[] = [];
 
 export const ALL_LESSONS: Lesson[] = COURSE.flatMap((m) => m.lessons);
 

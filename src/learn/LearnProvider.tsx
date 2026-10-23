@@ -73,6 +73,7 @@ interface LearnContext {
   examOpen(moduleId: string): boolean;
   retakeIn(moduleId: string): number; // мс до пересдачи, 0 — можно
   futuresOpen: boolean;
+  academyOn: boolean; // режим академии включён (у владельца всегда выключен)
 }
 
 const Ctx = createContext<LearnContext | null>(null);
@@ -208,7 +209,7 @@ export function LearnProvider({ children }: { children: ReactNode }) {
     };
     const riskModule = COURSE.find((m) => m.unlocks === 'futures');
     const futuresOpen = !academyOn || !riskModule || !!state.exams[riskModule.id]?.passed;
-    return { state, ready, setAcademy, startPractice, completeLesson, recordExam, setNote, markCrash, moduleOpen, lessonOpen, examOpen, retakeIn, futuresOpen };
+    return { academyOn, state, ready, setAcademy, startPractice, completeLesson, recordExam, setNote, markCrash, moduleOpen, lessonOpen, examOpen, retakeIn, futuresOpen };
   }, [state, ready, academyOn, setAcademy, startPractice, completeLesson, recordExam, setNote, markCrash]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

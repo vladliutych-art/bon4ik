@@ -1,6 +1,6 @@
 // Статистика торговли по истории демо-счёта.
 
-import type { Account, HistoryItem } from './model';
+import { MAKER_FEE, type Account, type HistoryItem } from './model';
 
 export interface TradeStats {
   closed: number;
@@ -11,6 +11,22 @@ export interface TradeStats {
   total: number;
   maxDrawdown: number; // % от пика
   lossStreak: number; // текущая серия убытков подряд
+}
+
+// Сколько ушло на комиссии и сколько сэкономили бы лимитные ордера на фьючерсах (мейкер 0.02% вместо тейкер 0.055%).
+export function feeStats(acc: Account) {
+  let total = 0;
+  let saving = 0;
+  let takerTrades = 0;
+  for (const h of acc.history) {
+    total += h.fee;
+    const notional = h.qty * h.price;
+    if (h.market === 'fut' && notional > 0 && h.fee / notional > 0.0004) {
+      saving += h.fee - notional * MAKER_FEE;
+      takerTrades++;
+    }
+  }
+  return { total, saving, takerTrades };
 }
 
 export const closedTrades = (h: HistoryItem[]) => h.filter((x) => x.pnl !== undefined);

@@ -45,7 +45,8 @@ export type PracticeGo =
   | { to: 'journal' }
   | { to: 'whatnext' } // тренажёр «Что было дальше?»
   | { to: 'findlevel' } // тренажёр «Найди уровень»
-  | { to: 'crashes' }; // разборы обвалов
+  | { to: 'crashes' } // разборы обвалов
+  | { to: 'readmoney' }; // тренажёр «Прочитай деньги» (ОИ, фандинг, лонги/шорты)
 
 // Что приложение проверяет автоматически (только действия ПОСЛЕ начала задания).
 export type PracticeCheck =
@@ -63,7 +64,8 @@ export type PracticeCheck =
   | { kind: 'journal-note' } // записать причину входа к сделке в журнале
   | { kind: 'trainer-level'; solved: number } // точно найти N уровней в «Найди уровень»
   | { kind: 'trainer-next'; trades: number } // принять N решений (лонг/шорт) в «Что было дальше?»
-  | { kind: 'crash-review'; n: number }; // изучить N разборов обвалов до конца
+  | { kind: 'crash-review'; n: number } // изучить N разборов обвалов до конца
+  | { kind: 'trainer-money'; decisions: number }; // принять N решений в «Прочитай деньги» (пропуск тоже решение)
 
 export interface Practice {
   text: string; // формулировка задания
