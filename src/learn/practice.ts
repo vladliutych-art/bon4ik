@@ -56,6 +56,14 @@ export function practiceDone(check: PracticeCheck, since: number, events: Stampe
       return after.filter((e) => e.k === 'money').length >= check.decisions;
     case 'crash-review':
       return new Set(after.flatMap((e) => (e.k === 'crash' ? [e.id] : []))).size >= check.n;
+    case 'tool-on': {
+      const on = new Set(after.flatMap((e) => (e.k === 'ind' ? [e.id] : [])));
+      return check.ids.every((id) => on.has(id));
+    }
+    case 'hint':
+      return after.some((e) => e.k === 'hint' && e.id === check.id);
+    case 'scanner':
+      return after.some((e) => e.k === 'scan');
   }
 }
 

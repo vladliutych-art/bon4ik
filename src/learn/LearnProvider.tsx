@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isOwner, useFullAccess } from '../access';
 import { storageGet, storageSet } from '../telegram';
-import { COURSE, findLesson } from './content';
+import { COURSE, findLesson, requiredLessons } from './content';
 import { onTrack, track, type StampedEvent } from './track';
 
 export const PASS_PCT = 80;
@@ -186,7 +186,10 @@ export function LearnProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<LearnContext>(() => {
     // Бонусные модули не блокируют следующие: их проходят только те, у кого есть доступ.
-    const modulePassedBefore = (moduleIndex: number) => COURSE.slice(0, moduleIndex).filter((m) => !m.bonus).every((m) => state.exams[m.id]?.passed);
+    // Новая глава, добавленная в середину пути, не закрывает главы тем, кто уже прошёл дальше.
+    const progressedAfter = (i: number) => COURSE.slice(i + 1).some((m) => state.exams[m.id]?.passed || m.lessons.some((l) => state.lessons[l.id]));
+    const modulePassedBefore = (moduleIndex: number) =>
+      COURSE.slice(0, moduleIndex).every((m, i) => m.bonus || state.exams[m.id]?.passed || progressedAfter(i));
     const moduleOpen = (moduleId: string) => {
       const m = COURSE.find((x) => x.id === moduleId);
       return !!m && (!m.bonus || fullAccess);
@@ -194,6 +197,7 @@ export function LearnProvider({ children }: { children: ReactNode }) {
     const lessonOpen = (lessonId: string) => {
       const f = findLesson(lessonId);
       if (!f || !moduleOpen(f.module.id)) return false;
+      if (f.lesson.bonus && !fullAccess) return false;
       if (!academyOn) return true;
       const mi = COURSE.indexOf(f.module);
       if (!modulePassedBefore(mi)) return false;
@@ -203,7 +207,7 @@ export function LearnProvider({ children }: { children: ReactNode }) {
       if (!moduleOpen(moduleId)) return false;
       if (!academyOn) return true;
       const m = COURSE.find((x) => x.id === moduleId);
-      return !!m && m.lessons.every((l) => state.lessons[l.id]);
+      return !!m && requiredLessons(m).every((l) => state.lessons[l.id]);
     };
     const retakeIn = (moduleId: string) => {
       if (isOwner) return 0;

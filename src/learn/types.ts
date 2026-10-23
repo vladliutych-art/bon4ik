@@ -65,7 +65,10 @@ export type PracticeCheck =
   | { kind: 'trainer-level'; solved: number } // точно найти N уровней в «Найди уровень»
   | { kind: 'trainer-next'; trades: number } // принять N решений (лонг/шорт) в «Что было дальше?»
   | { kind: 'crash-review'; n: number } // изучить N разборов обвалов до конца
-  | { kind: 'trainer-money'; decisions: number }; // принять N решений в «Прочитай деньги» (пропуск тоже решение)
+  | { kind: 'trainer-money'; decisions: number } // принять N решений в «Прочитай деньги» (пропуск тоже решение)
+  | { kind: 'tool-on'; ids: string[] } // включить на графике все эти инструменты (ema20, ema50, ema200, bb, rsi, levels)
+  | { kind: 'hint'; id: string } // открыть подсказку «?» к инструменту
+  | { kind: 'scanner' }; // открыть сканер рынка
 
 export interface Practice {
   text: string; // формулировка задания
@@ -81,6 +84,7 @@ export interface Lesson {
   cards: Card[]; // 4–8 карточек
   quiz: Question[]; // 3–4 контрольных вопроса
   practice?: Practice;
+  bonus?: boolean; // бонусный урок (после подтверждения рефки); не нужен для экзамена главы
 }
 
 export interface Module {

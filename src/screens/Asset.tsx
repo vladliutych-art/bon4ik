@@ -1,4 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { analyze, fetchMoneyNow, type MoneyNow } from '../analysis/analyze';
+import type { Kline } from '../bybit/rest';
+import { ChartTools, type ToolId } from '../components/ChartTools';
+import { MarketSummary } from '../components/MarketSummary';
 import { marketCategory, useInstrument, useTicker, type Market } from '../bybit/hooks';
 import { coinName, displayBase } from '../catalog';
 import { Icon } from '../components/Icon';
@@ -14,7 +18,7 @@ import { nextBigEvent, timeLeft, useCalendar, useFeed } from '../news/data';
 import { track } from '../learn/track';
 import { priceKey } from '../demo/model';
 import { decimalsFromTick, fmtCompact, fmtNum, fmtPct, groupDigits } from '../format';
-import { haptic } from '../telegram';
+import { haptic, storageGet, storageSet } from '../telegram';
 import './asset.css';
 
 const TIMEFRAMES = [
@@ -26,6 +30,31 @@ const TIMEFRAMES = [
 ];
 
 const TAG: Record<Market, string> = { spot: 'СПОТ', fut: 'PERP', stocks: 'АКЦИЯ' };
+
+const TOOLS_KEY = 'chart_tools';
+
+// Выбранные инструменты общие для всех монет и запоминаются между запусками.
+function useChartTools() {
+  const [on, setOn] = useState<ToolId[]>(['levels']);
+  useEffect(() => {
+    storageGet(TOOLS_KEY).then((v) => {
+      let list: ToolId[] = ['levels'];
+      try {
+        if (v) list = JSON.parse(v);
+      } catch {
+        // повреждённое значение — оставляем по умолчанию
+      }
+      setOn(list);
+      // Уже включённые инструменты тоже засчитываются в практике уроков.
+      for (const id of list) track({ k: 'ind', id });
+    });
+  }, []);
+  const change = (next: ToolId[]) => {
+    setOn(next);
+    storageSet(TOOLS_KEY, JSON.stringify(next));
+  };
+  return [on, change] as const;
+}
 
 interface Props {
   market: Market;
@@ -60,6 +89,29 @@ export function Asset({ market, symbol, favorite, onToggleFavorite, onBack, onTr
   const newsKey = base.replace(/X$/, '');
   const coinNews = feed.data?.filter((n) => n.coins.some((c) => c.key === newsKey)).slice(0, 4) ?? [];
   const fut = market === 'fut';
+  const [tools, setTools] = useChartTools();
+  const [candles, setCandles] = useState<Kline[] | null>(null);
+  const [money, setMoney] = useState<MoneyNow | null>(null);
+  useEffect(() => setCandles(null), [symbol, tf]);
+
+  // Деньги на фьючерсах — для сводки, раз в минуту.
+  useEffect(() => {
+    if (!fut) return;
+    let alive = true;
+    const load = () => fetchMoneyNow(symbol).then((m) => alive && setMoney(m), () => {});
+    load();
+    const t = window.setInterval(load, 60e3);
+    return () => {
+      alive = false;
+      window.clearInterval(t);
+      setMoney(null);
+    };
+  }, [fut, symbol]);
+
+  const analysis = useMemo(
+    () => (candles ? analyze(candles, fut ? money : null, event ? { title: event.title, at: event.at } : null, (p) => fmtNum(p, decimals)) : null),
+    [candles, money, fut, event, decimals],
+  );
 
   const mine = acc
     ? {
@@ -81,6 +133,10 @@ export function Asset({ market, symbol, favorite, onToggleFavorite, onBack, onTr
   }
   for (const o of mine?.orders ?? []) lines.push({ price: o.price, color: '#5BD1FF', title: 'Лимит' });
   if (mine?.holding) lines.push({ price: mine.holding.avg, color: '#ECEEF2', title: 'Ср. цена' });
+  if (tools.includes('levels') && analysis) {
+    for (const l of analysis.supports) lines.push({ price: l.price, color: '#2DBE8C', title: `Подд. ×${l.touches}` });
+    for (const l of analysis.resistances) lines.push({ price: l.price, color: '#F0566B', title: `Сопр. ×${l.touches}` });
+  }
 
   return (
     <div className="screen">
@@ -158,6 +214,8 @@ export function Asset({ market, symbol, favorite, onToggleFavorite, onBack, onTr
           ))}
         </div>
 
+        <ChartTools on={tools} onChange={setTools} />
+
         <div style={{ margin: '0 8px 0 16px' }} data-tour="asset-chart">
           <PriceChart
             category={category}
@@ -166,8 +224,12 @@ export function Asset({ market, symbol, favorite, onToggleFavorite, onBack, onTr
             precision={decimals}
             minMove={Number(inst?.priceFilter.tickSize) || 10 ** -decimals}
             lines={lines}
+            indicators={tools.filter((t): t is Exclude<ToolId, 'levels'> => t !== 'levels')}
+            onCandles={setCandles}
           />
         </div>
+
+        <MarketSummary analysis={analysis} loading={!candles} tfLabel={TIMEFRAMES.find((t) => t.id === tf)?.label ?? ''} />
 
         {(hasOpen || hasOrders) && (
           <section className="as-mine" aria-label="Ваши сделки" data-tour="asset-mine">
@@ -191,8 +253,8 @@ export function Asset({ market, symbol, favorite, onToggleFavorite, onBack, onTr
             <Icon name="ai" size={18} />
           </span>
           <span>
-            <b>AI-помощник и инструменты анализа</b>
-            <small>Индикаторы, уровни и разбор графика — в следующих обновлениях.</small>
+            <b>AI-разбор графика</b>
+            <small>Разбор нейросетью по кнопке — в следующих обновлениях.</small>
           </span>
         </div>
 

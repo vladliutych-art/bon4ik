@@ -3,6 +3,7 @@ import { useAccount } from '../account/AccountProvider';
 import type { Market } from '../bybit/hooks';
 import { Icon } from '../components/Icon';
 import { NewsCard } from '../components/NewsCard';
+import { findModule } from '../learn/content';
 import { timeLeft, useCalendar, useFeed, type CalEvent, type FeedItem } from '../news/data';
 import { haptic, hapticNotify, openExternal } from '../telegram';
 import './news.css';
@@ -107,7 +108,7 @@ function Calendar({ onLesson }: { onLesson(id: string): void }) {
 
       <button className="nw-lesson" onClick={() => onLesson('m6-l4')}>
         <Icon name="learn" size={18} />
-        <span>Как торговать вокруг событий — урок 6.4</span>
+        <span>Как торговать вокруг событий — урок {findModule('m6')?.n}.4</span>
         <Icon name="next" size={16} />
       </button>
 

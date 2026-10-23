@@ -13,7 +13,7 @@ import { News } from './screens/News';
 import { ReadMoney } from './screens/ReadMoney';
 import { useLearn } from './learn/LearnProvider';
 import { onTrack } from './learn/track';
-import { TOUR } from './tour/steps';
+import { TOOLS_TOUR, TOUR } from './tour/steps';
 import { Tour } from './tour/Tour';
 import { LessonScreen } from './screens/LessonScreen';
 import { BottomNav, type Tab } from './components/BottomNav';
@@ -63,6 +63,12 @@ export function App() {
   const [tourDone, setTourDone] = useState(true);
   const tourRef = useRef<number | null>(null);
   tourRef.current = tourStep;
+  // Какая экскурсия идёт: знакомство с приложением или с инструментами анализа.
+  const [tourKind, setTourKind] = useState<'main' | 'tools'>('main');
+  const kindRef = useRef(tourKind);
+  kindRef.current = tourKind;
+  const [toolsTourDone, setToolsTourDone] = useState(true);
+  const stepsOf = (k: 'main' | 'tools') => (k === 'tools' ? TOOLS_TOUR : TOUR);
 
   useEffect(() => {
     storageGet('onboarded').then((v) => setStack([{ name: v === '1' ? 'tabs' : 'onboarding' }]));
@@ -114,16 +120,23 @@ export function App() {
   // ---- Сюжет-знакомство
   useEffect(() => {
     storageGet('tour_done').then((v) => setTourDone(v === '1'));
+    storageGet('tools_tour').then((v) => setToolsTourDone(v === '1'));
   }, []);
   const startTour = useCallback(() => {
     setMarketPreset('spot');
     setTab('markets');
     setStack([{ name: 'tabs' }]);
+    setTourKind('main');
     setTourStep(0);
   }, []);
   const endTour = useCallback(
     (toLearn: boolean) => {
       setTourStep(null);
+      if (kindRef.current === 'tools') {
+        setToolsTourDone(true);
+        storageSet('tools_tour', '1');
+        return;
+      }
       setTourDone(true);
       storageSet('tour_done', '1');
       if (toLearn) openLearnTab();
@@ -135,7 +148,7 @@ export function App() {
     (i: number) => {
       if (tourRef.current !== i) return;
       tourRef.current = i + 1;
-      if (i + 1 >= TOUR.length) endTour(true);
+      if (i + 1 >= stepsOf(kindRef.current).length) endTour(true);
       else setTourStep(i + 1);
     },
     [endTour],
@@ -148,7 +161,7 @@ export function App() {
     () =>
       onTrack((e) => {
         const i = tourRef.current;
-        if (i !== null && TOUR[i]?.wait?.(e)) window.setTimeout(() => advanceFrom(i), 600);
+        if (i !== null && stepsOf(kindRef.current)[i]?.wait?.(e)) window.setTimeout(() => advanceFrom(i), 600);
       }),
     [advanceFrom],
   );
@@ -156,8 +169,22 @@ export function App() {
   const route = stack?.[stack.length - 1];
   useEffect(() => {
     const i = tourRef.current;
-    if (i !== null && route && TOUR[i]?.waitRoute === route.name) window.setTimeout(() => advanceFrom(i), 400);
+    if (i !== null && route && stepsOf(kindRef.current)[i]?.waitRoute === route.name) window.setTimeout(() => advanceFrom(i), 400);
   }, [route, advanceFrom]);
+  // Экскурсия по инструментам — при первом открытии монеты после знакомства с приложением.
+  const onAsset = route?.name === 'asset';
+  useEffect(() => {
+    if (!onAsset || toolsTourDone || !tourDone || tourStep !== null) return;
+    const t = window.setTimeout(() => {
+      setTourKind('tools');
+      setTourStep(0);
+    }, 1500);
+    return () => window.clearTimeout(t);
+  }, [onAsset, toolsTourDone, tourDone, tourStep]);
+  // Ушли с экрана монеты посреди экскурсии по инструментам — завершаем её.
+  useEffect(() => {
+    if (!onAsset && tourStep !== null && kindRef.current === 'tools') endTour(false);
+  }, [onAsset, tourStep, endTour]);
   const canGoBack = !!stack && stack.length > 1;
   useEffect(() => setBackButton(canGoBack ? nav.back : null), [canGoBack, nav.back]);
 
@@ -167,7 +194,14 @@ export function App() {
     <div className={route.name === 'onboarding' ? 'app app--wide' : 'app'}>
       {route.name === 'onboarding' && <Onboarding onDone={finishOnboarding} />}
       {tourStep !== null && route.name !== 'onboarding' && (
-        <Tour step={TOUR[tourStep]} index={tourStep} total={TOUR.length} onNext={tourNext} onSkip={() => endTour(false)} />
+        <Tour
+          step={stepsOf(tourKind)[tourStep]}
+          index={tourStep}
+          total={stepsOf(tourKind).length}
+          onNext={tourNext}
+          onSkip={() => endTour(false)}
+          {...(tourKind === 'tools' ? { label: 'Инструменты', skipText: 'Пропустить' } : {})}
+        />
       )}
       {route.name === 'refguide' && <RefGuide onBack={nav.back} onUid={() => nav.push({ name: 'uid' })} />}
       {route.name === 'uid' && <UidScreen onBack={nav.back} onGuide={() => nav.push({ name: 'refguide' })} />}
@@ -222,6 +256,7 @@ export function App() {
               onOpen={(market, symbol) => nav.push({ name: 'asset', market, symbol })}
               onExtern={() => nav.push({ name: 'exam', moduleId: 'm3', extern: true })}
               onOpenLearn={openLearnTab}
+              onUnlock={() => nav.push({ name: 'uid' })}
             />
           )}
           {tab === 'news' && (

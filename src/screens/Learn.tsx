@@ -1,7 +1,7 @@
 import bonchik from '../assets/bonchik.webp';
-import { isOwner } from '../access';
+import { isOwner, useFullAccess } from '../access';
 import { Icon, type IconName } from '../components/Icon';
-import { ALL_LESSONS, COURSE } from '../learn/content';
+import { ALL_LESSONS, COURSE, requiredLessons } from '../learn/content';
 import { levelOf, useLearn } from '../learn/LearnProvider';
 import type { Lesson, Module } from '../learn/types';
 import './learn.css';
@@ -29,6 +29,7 @@ type Next =
 // «Путь трейдера»: одна цепочка шагов по порядку и кнопка «Продолжить».
 export function Learn(p: Props) {
   const { state, lessonOpen, retakeIn, setAcademy, moduleOpen } = useLearn();
+  const full = useFullAccess();
   const done = ALL_LESSONS.filter((l) => state.lessons[l.id]).length;
   const lvl = levelOf(state.xp);
 
@@ -36,7 +37,7 @@ export function Learn(p: Props) {
     if (!p.tourDone) return { kind: 'tour' };
     for (const m of COURSE) {
       if (!moduleOpen(m.id)) continue;
-      const l = m.lessons.find((x) => !state.lessons[x.id]);
+      const l = m.lessons.find((x) => !state.lessons[x.id] && (!x.bonus || full));
       if (l) return { kind: 'lesson', module: m, lesson: l };
       if (!state.exams[m.id]?.passed) return { kind: 'exam', module: m, wait: retakeIn(m.id) };
     }
@@ -171,24 +172,33 @@ export function Learn(p: Props) {
                       const isDone = !!state.lessons[l.id];
                       const isNext = next.kind === 'lesson' && next.lesson.id === l.id;
                       const can = lessonOpen(l.id);
+                      const bonusLocked = l.bonus && !full;
                       return (
                         <PathNode
                           key={l.id}
                           state={isDone ? 'done' : isNext ? 'current' : can ? 'open' : 'locked'}
-                          title={`${i + 1}. ${l.title}`}
-                          sub={isDone ? `Пройден · ${state.lessons[l.id].score}% с первой попытки` : state.practice[l.id] ? 'Осталась практика' : `${l.minutes} мин · ${l.summary}`}
+                          title={`${i + 1}. ${l.title}${l.bonus ? ' ⭐' : ''}`}
+                          sub={
+                            isDone
+                              ? `Пройден · ${state.lessons[l.id].score}% с первой попытки`
+                              : bonusLocked
+                                ? 'Бонусный урок — откроется после подтверждения UID'
+                                : state.practice[l.id]
+                                  ? 'Осталась практика'
+                                  : `${l.minutes} мин · ${l.summary}`
+                          }
                           onClick={() => p.onLesson(l.id)}
                         />
                       );
                     })}
                     <PathNode
-                      state={exam?.passed ? 'done' : next.kind === 'exam' && next.module.id === m.id ? 'current' : m.lessons.every((l) => state.lessons[l.id]) ? 'open' : 'locked'}
+                      state={exam?.passed ? 'done' : next.kind === 'exam' && next.module.id === m.id ? 'current' : requiredLessons(m).every((l) => state.lessons[l.id]) ? 'open' : 'locked'}
                       exam
                       title="Экзамен главы"
                       sub={exam?.passed ? `Сдан: ${exam.best}%` : `${m.exam.take} вопросов · проходной 80%`}
                       onClick={() => p.onExam(m.id, false)}
                       extra={
-                        !exam?.passed && !m.lessons.every((l) => state.lessons[l.id]) ? (
+                        !exam?.passed && !requiredLessons(m).every((l) => state.lessons[l.id]) ? (
                           <button className="pa-extern" onClick={() => p.onExam(m.id, true)}>
                             Уже знаю — экстерном
                           </button>

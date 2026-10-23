@@ -3,6 +3,7 @@ import {
   ColorType,
   CrosshairMode,
   HistogramSeries,
+  LineSeries,
   LineStyle,
   createChart,
   type IChartApi,
@@ -10,6 +11,7 @@ import {
   type UTCTimestamp,
 } from 'lightweight-charts';
 import { useEffect, useRef, useState } from 'react';
+import { bollinger, ema, rsi, type Series } from '../analysis/indicators';
 import { fetchKlines, type Category, type Kline } from '../bybit/rest';
 import { sockets } from '../bybit/ws';
 
@@ -26,6 +28,17 @@ export interface ChartLine {
   title: string;
 }
 
+export type IndicatorId = 'ema20' | 'ema50' | 'ema200' | 'bb' | 'rsi';
+
+// Цвета линий индикаторов — те же показываем на кнопках над графиком.
+export const IND_COLORS: Record<IndicatorId, string> = {
+  ema20: '#5BD1FF',
+  ema50: '#FFB547',
+  ema200: '#C08BFF',
+  bb: '#8A93A3',
+  rsi: '#C8F04B',
+};
+
 interface Props {
   category: Category;
   symbol: string;
@@ -33,14 +46,53 @@ interface Props {
   precision: number;
   minMove: number;
   lines?: ChartLine[];
+  indicators?: IndicatorId[];
+  onCandles?(candles: Kline[]): void; // загруженная история и живые обновления (не чаще раза в 2 с)
 }
 
-export function PriceChart({ category, symbol, interval, precision, minMove, lines = [] }: Props) {
+const RSI_HEIGHT = 90;
+
+export function PriceChart({ category, symbol, interval, precision, minMove, lines = [], indicators = [], onCandles }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const candlesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const volumeRef = useRef<ISeriesApi<'Histogram'> | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const dataRef = useRef<Kline[]>([]);
+  const indRef = useRef(new Map<string, ISeriesApi<'Line'>>());
+  const onCandlesRef = useRef(onCandles);
+  onCandlesRef.current = onCandles;
+  const notifyAt = useRef(0);
+
+  // Пересчёт индикаторов по всей истории: свечей не больше нескольких тысяч, это быстро.
+  const drawIndicators = useRef(() => {});
+  drawIndicators.current = () => {
+    const data = dataRef.current;
+    if (!data.length) return;
+    const closes = data.map((k) => k.close);
+    const put = (key: string, values: Series) => {
+      const series = indRef.current.get(key);
+      if (!series) return;
+      series.setData(data.map((k, i) => (values[i] === null ? { time: toTime(k.time) } : { time: toTime(k.time), value: values[i] as number })));
+    };
+    if (indRef.current.has('ema20')) put('ema20', ema(closes, 20));
+    if (indRef.current.has('ema50')) put('ema50', ema(closes, 50));
+    if (indRef.current.has('ema200')) put('ema200', ema(closes, 200));
+    if (indRef.current.has('bb-up')) {
+      const b = bollinger(closes);
+      put('bb-up', b.up);
+      put('bb-mid', b.mid);
+      put('bb-low', b.low);
+    }
+    if (indRef.current.has('rsi')) put('rsi', rsi(closes));
+  };
+
+  const emit = (force: boolean) => {
+    const now = Date.now();
+    if (!onCandlesRef.current || (!force && now - notifyAt.current < 2000)) return;
+    notifyAt.current = now;
+    onCandlesRef.current([...dataRef.current]);
+  };
 
   // Создаём график один раз.
   useEffect(() => {
@@ -104,6 +156,45 @@ export function PriceChart({ category, symbol, interval, precision, minMove, lin
     };
   }, [linesKey]);
 
+  // Включение и выключение индикаторов: создаём и удаляем линии.
+  const indKey = [...indicators].sort().join(',');
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const want = new Set(indKey ? indKey.split(',') : []);
+    const keys: Record<string, { ind: IndicatorId; opts: object; pane?: number }> = {
+      ema20: { ind: 'ema20', opts: { color: IND_COLORS.ema20, lineWidth: 1 } },
+      ema50: { ind: 'ema50', opts: { color: IND_COLORS.ema50, lineWidth: 1 } },
+      ema200: { ind: 'ema200', opts: { color: IND_COLORS.ema200, lineWidth: 2 } },
+      'bb-up': { ind: 'bb', opts: { color: IND_COLORS.bb, lineWidth: 1, lineStyle: LineStyle.Dotted } },
+      'bb-mid': { ind: 'bb', opts: { color: IND_COLORS.bb, lineWidth: 1 } },
+      'bb-low': { ind: 'bb', opts: { color: IND_COLORS.bb, lineWidth: 1, lineStyle: LineStyle.Dotted } },
+      rsi: { ind: 'rsi', opts: { color: IND_COLORS.rsi, lineWidth: 1 }, pane: 1 },
+    };
+    for (const [key, s] of indRef.current) {
+      if (!want.has(keys[key].ind)) {
+        chart.removeSeries(s);
+        indRef.current.delete(key);
+      }
+    }
+    for (const [key, def] of Object.entries(keys)) {
+      if (!want.has(def.ind) || indRef.current.has(key)) continue;
+      const series = chart.addSeries(LineSeries, { ...def.opts, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false }, def.pane ?? 0);
+      if (key === 'rsi') {
+        series.applyOptions({ lastValueVisible: true, priceFormat: { type: 'price', precision: 0, minMove: 1 } });
+        series.createPriceLine({ price: 70, color: '#F0566B', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: '' });
+        series.createPriceLine({ price: 30, color: '#2DBE8C', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: '' });
+      }
+      indRef.current.set(key, series);
+    }
+    const panes = chart.panes();
+    if (panes.length > 1) {
+      if (!want.has('rsi')) chart.removePane(1);
+      else panes[1].setHeight(RSI_HEIGHT);
+    }
+    drawIndicators.current();
+  }, [indKey]);
+
   // Загружаем историю, подписываемся на текущую свечу и подгружаем старые свечи при прокрутке влево.
   useEffect(() => {
     let alive = true;
@@ -112,6 +203,7 @@ export function PriceChart({ category, symbol, interval, precision, minMove, lin
     let noMore = false;
     let data: Kline[] = [];
     const pending: Kline[] = [];
+    dataRef.current = [];
     setStatus('loading');
 
     const volumeBar = (k: Kline) => ({
@@ -122,8 +214,11 @@ export function PriceChart({ category, symbol, interval, precision, minMove, lin
     const candleBar = (k: Kline) => ({ time: toTime(k.time), open: k.open, high: k.high, low: k.low, close: k.close });
 
     const setAll = () => {
+      dataRef.current = data;
       candlesRef.current?.setData(data.map(candleBar));
       volumeRef.current?.setData(data.map(volumeBar));
+      drawIndicators.current();
+      emit(true);
     };
 
     const put = (k: Kline) => {
@@ -131,8 +226,11 @@ export function PriceChart({ category, symbol, interval, precision, minMove, lin
       if (last && last.time === k.time) data[data.length - 1] = k;
       else if (!last || k.time > last.time) data.push(k);
       else return;
+      dataRef.current = data;
       candlesRef.current?.update(candleBar(k));
       volumeRef.current?.update(volumeBar(k));
+      if (indRef.current.size) drawIndicators.current();
+      emit(false);
     };
 
     const loadOlder = () => {
@@ -190,7 +288,7 @@ export function PriceChart({ category, symbol, interval, precision, minMove, lin
   }, [category, symbol, interval]);
 
   return (
-    <div style={{ position: 'relative', height: 280 }}>
+    <div style={{ position: 'relative', height: 280 + (indicators.includes('rsi') ? RSI_HEIGHT : 0) }}>
       <div ref={box} role="img" aria-label={`Свечной график ${symbol}`} style={{ position: 'absolute', inset: 0 }} />
       {status !== 'ready' && (
         <div className="state" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

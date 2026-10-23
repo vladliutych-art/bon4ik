@@ -29,6 +29,9 @@ export type LearnEvent =
   | { k: 'money' } // решение в «Прочитай деньги»
   | { k: 'ui'; id: string } // действия в интерфейсе для знакомства (например, выбор доли)
   | { k: 'crash'; id: string } // разбор обвала изучен до конца
+  | { k: 'ind'; id: string } // включён индикатор или автоуровни на графике
+  | { k: 'hint'; id: string } // открыта подсказка «?» к инструменту
+  | { k: 'scan' } // открыт сканер рынка
   | { k: 'trade'; d: TradeInfo };
 
 export type StampedEvent = LearnEvent & { at: number };

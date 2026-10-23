@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMarketList, type Market, type MarketRow } from '../bybit/hooks';
 import { coinColor, coinName, displayBase, isAi } from '../catalog';
 import { FuturesLock } from '../components/FuturesLock';
+import { Scanner } from '../components/Scanner';
 import { Icon } from '../components/Icon';
 import { useLearn } from '../learn/LearnProvider';
 import { LogoCoin, Wordmark } from '../components/LogoCoin';
@@ -9,7 +10,7 @@ import { fmtCompact, fmtPct, groupDigits } from '../format';
 import { haptic } from '../telegram';
 import './markets.css';
 
-type Chip = 'top' | 'ai' | 'gain' | 'fav';
+type Chip = 'top' | 'ai' | 'gain' | 'fav' | 'scan';
 
 const MARKETS: { id: Market; label: string }[] = [
   { id: 'spot', label: 'Спот' },
@@ -22,6 +23,7 @@ const CHIPS: { id: Chip; label: string }[] = [
   { id: 'ai', label: 'Нейросети' },
   { id: 'gain', label: 'Растут' },
   { id: 'fav', label: 'Избранное' },
+  { id: 'scan', label: 'Сканер ⭐' },
 ];
 
 const CAPTION: Record<Market, string> = {
@@ -40,9 +42,10 @@ interface Props {
   onOpen(market: Market, symbol: string): void;
   onExtern(): void;
   onOpenLearn(): void;
+  onUnlock(): void;
 }
 
-export function Markets({ initialMarket = 'spot', favorites, onOpen, onExtern, onOpenLearn }: Props) {
+export function Markets({ initialMarket = 'spot', favorites, onOpen, onExtern, onOpenLearn, onUnlock }: Props) {
   const [market, setMarket] = useState<Market>(initialMarket);
   const { futuresOpen } = useLearn();
   const locked = market === 'fut' && !futuresOpen;
@@ -105,27 +108,30 @@ export function Markets({ initialMarket = 'spot', favorites, onOpen, onExtern, o
 
       <div className="chips" style={{ padding: '12px 16px 4px' }}>
         {CHIPS.map((c) => (
-          <button key={c.id} className="chip" aria-pressed={chip === c.id} onClick={() => setChip(c.id)}>
+          <button key={c.id} className="chip" aria-pressed={chip === c.id} onClick={() => setChip(c.id)} data-tour={c.id === 'scan' ? 'chip-scan' : undefined}>
             {c.label}
           </button>
         ))}
       </div>
 
-      <div className="mk-caption">
-        <span>{CAPTION[market]}</span>
-        <span>Цена / 24ч</span>
-      </div>
+      {chip !== 'scan' && (
+        <div className="mk-caption">
+          <span>{CAPTION[market]}</span>
+          <span>Цена / 24ч</span>
+        </div>
+      )}
 
       <div className="scroll">
         {locked && <FuturesLock onExtern={onExtern} onOpenLearn={onOpenLearn} />}
-        {!locked && !visible && !error && <SkeletonRows />}
+        {!locked && chip === 'scan' && <Scanner market={market} rows={rows} onOpen={onOpen} onUnlock={onUnlock} />}
+        {!locked && chip !== 'scan' && !visible && !error && <SkeletonRows />}
         {!visible && error && <div className="state">Не удалось загрузить данные Bybit. Пробуем снова…</div>}
-        {!locked && visible && visible.length === 0 && (
+        {!locked && chip !== 'scan' && visible && visible.length === 0 && (
           <div className="state">
             {chip === 'fav' ? 'Здесь пока пусто. Откройте актив и нажмите звёздочку, чтобы добавить его в избранное.' : 'Ничего не найдено.'}
           </div>
         )}
-        {!locked && visible?.map((r) => <Row key={r.symbol} row={r} onOpen={() => onOpen(r.market, r.symbol)} />)}
+        {!locked && chip !== 'scan' && visible?.map((r) => <Row key={r.symbol} row={r} onOpen={() => onOpen(r.market, r.symbol)} />)}
       </div>
     </div>
   );
