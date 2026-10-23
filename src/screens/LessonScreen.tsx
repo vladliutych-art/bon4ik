@@ -23,7 +23,7 @@ interface Props {
 
 export function LessonScreen({ lessonId, onBack, onGo, onOpenLesson, onExam }: Props) {
   const found = findLesson(lessonId);
-  const { state, startPractice, completeLesson } = useLearn();
+  const { state, startPractice, completeLesson, recordAnswers } = useLearn();
   const completed = !!state.lessons[lessonId];
   const practiceRec = state.practice[lessonId];
 
@@ -80,7 +80,7 @@ export function LessonScreen({ lessonId, onBack, onGo, onOpenLesson, onExam }: P
         )}
 
         {stage === 'quiz' && (
-          <Quiz questions={quiz} mode="lesson" onScored={setScore} onComplete={finishQuiz} />
+          <Quiz questions={quiz} mode="lesson" onScored={setScore} onComplete={finishQuiz} onAnswered={(r) => recordAnswers(r, 'learn')} />
         )}
 
         {stage === 'practice' && p && (

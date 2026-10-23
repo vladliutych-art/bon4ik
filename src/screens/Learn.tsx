@@ -2,8 +2,11 @@ import bonchik from '../assets/bonchik.webp';
 import { isOwner, useFullAccess } from '../access';
 import { Icon, type IconName } from '../components/Icon';
 import { ALL_LESSONS, COURSE, requiredLessons } from '../learn/content';
-import { levelOf, useLearn } from '../learn/LearnProvider';
-import type { Lesson, Module } from '../learn/types';
+import { plural } from '../format';
+import { levelOf, reviewDue, useLearn } from '../learn/LearnProvider';
+import { DAILY_XP, dailyDay, dailyTask, dayStart } from '../learn/daily';
+import { practiceProgress } from '../learn/practice';
+import type { Lesson, Module, PracticeGo } from '../learn/types';
 import './learn.css';
 
 interface Props {
@@ -18,6 +21,8 @@ interface Props {
   onCrashes(): void;
   onRefGuide(): void;
   onJournal(): void;
+  onMistakes(): void;
+  onGo(go: PracticeGo): void;
 }
 
 type Next =
@@ -130,6 +135,10 @@ export function Learn(p: Props) {
           )}
         </section>
 
+        <DailyCard onGo={p.onGo} />
+
+        <MistakesCard review={state.review} onOpen={p.onMistakes} />
+
         <div className="pa-path">
           <PathNode
             state={p.tourDone ? 'done' : 'current'}
@@ -240,6 +249,56 @@ export function Learn(p: Props) {
         </div>
       </div>
     </div>
+  );
+}
+
+// Задание дня: одно на всех, засчитывается само.
+function DailyCard({ onGo }: { onGo(go: PracticeGo): void }) {
+  const { state } = useLearn();
+  const day = dailyDay();
+  const task = dailyTask(day);
+  const done = state.daily === day;
+  const progress = done ? null : practiceProgress(task.check, dayStart(day), state.events);
+  return (
+    <section className={`ln-daily ${done ? 'is-done' : ''}`} aria-label="Задание дня">
+      <div className="ln-daily-head">
+        <small>Задание дня · +{DAILY_XP} XP</small>
+        {done && <span className="ln-daily-ok">✓ Выполнено</span>}
+      </div>
+      <b>{task.title}</b>
+      <p>{task.text}</p>
+      {progress && <small className="muted">{progress}</small>}
+      {done ? (
+        <small className="muted">Серия: {state.streak.n} дн. Новое задание — завтра в полночь.</small>
+      ) : (
+        <button className="btn btn-accent" style={{ height: 40, fontSize: 14 }} onClick={() => onGo(task.go)}>
+          Выполнить
+        </button>
+      )}
+    </section>
+  );
+}
+
+const Q: [string, string, string] = ['вопрос', 'вопроса', 'вопросов'];
+
+// Карточка тренировки ошибок: сколько вопросов ждут сегодня.
+function MistakesCard({ review, onOpen }: { review: Record<string, [number, number]>; onOpen(): void }) {
+  const total = Object.keys(review).length;
+  if (!total) return null;
+  const due = reviewDue(review).length;
+  return (
+    <button className={`ln-mistakes ${due ? 'is-due' : ''}`} onClick={onOpen} disabled={!due}>
+      <span className="ln-mistakes-n num">{due || '✓'}</span>
+      <span>
+        <b>Тренировка ошибок</b>
+        <small>
+          {due
+            ? `${Math.min(due, 10)} ${plural(Math.min(due, 10), Q)} на сегодня · +5 XP за верный ответ`
+            : `Сегодня всё повторено · в тренировке ${total} ${plural(total, Q)}`}
+        </small>
+      </span>
+      {due > 0 && <Icon name="next" size={18} />}
+    </button>
   );
 }
 

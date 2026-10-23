@@ -4,6 +4,7 @@ import { fmtNum, fmtQty } from '../format.js';
 import {
   LIMITS,
   MAKER_FEE,
+  equity,
   MIN_FUT_NOTIONAL,
   MIN_SPOT_USDT,
   SPOT_FEE,
@@ -113,10 +114,11 @@ function sellNow(acc: Account, h: Account['holdings'][number], qty: number, pric
   const proceeds = qty * price;
   const fee = proceeds * SPOT_FEE;
   const pnl = (price - h.avg) * qty - fee;
+  const eq = Math.round(equity(acc, {}));
   if (fromLocked) h.locked -= qty;
   else h.qty -= qty;
   acc.balance += proceeds - fee;
-  addHistory(acc, { market: h.market, symbol: h.symbol, base: h.base, dp: h.dp, t, kind: 'sell', price, qty, fee, pnl, note });
+  addHistory(acc, { market: h.market, symbol: h.symbol, base: h.base, dp: h.dp, t, kind: 'sell', price, qty, fee, pnl, note, avg: h.avg, eq, plan: !!note || undefined });
   return { tone: pnl >= 0 ? 'ok' : 'warn', text: `Продано ${fmtQty(qty)} ${h.base} по ${fmtNum(price, h.dp)} · ${usd(pnl)}` };
 }
 
@@ -170,7 +172,8 @@ export function futOpen(src: Account, instr: Instr, p: FutParams, t = Date.now()
 }
 
 function openPosition(acc: Account, instr: Instr, side: FutSide, price: number, qty: number, lev: number, margin: number, fee: number, t: number, tp?: number, sl?: number, note?: string) {
-  const pos: Position = { ...instr, id: newId(), side, qty, entry: price, lev, margin, liq: liquidationPrice(side, price, lev), tp, sl, at: t };
+  const eq = Math.round(equity(acc, {}) + margin); // маржа уже списана с баланса — возвращаем её в оценку счёта
+  const pos: Position = { ...instr, id: newId(), side, qty, entry: price, lev, margin, liq: liquidationPrice(side, price, lev), tp, sl, at: t, eq, plan: !!note || undefined };
   acc.positions.push(pos);
   addHistory(acc, { ...instr, t, kind: 'open', side, price, qty, fee, note });
   return pos;
@@ -199,7 +202,27 @@ function closeInPlace(acc: Account, id: string, price: number, kind: CloseKind, 
     acc.balance += payout;
     pnl = payout - p.margin;
   }
-  addHistory(acc, { market: p.market, symbol: p.symbol, base: p.base, dp: p.dp, t, kind, side: p.side, price, qty: p.qty, fee, pnl });
+  addHistory(acc, {
+    market: p.market,
+    symbol: p.symbol,
+    base: p.base,
+    dp: p.dp,
+    t,
+    kind,
+    side: p.side,
+    price,
+    qty: p.qty,
+    fee,
+    pnl,
+    entry: p.entry,
+    lev: p.lev,
+    margin: p.margin,
+    sl: p.sl,
+    tp: p.tp,
+    opened: p.at,
+    eq: p.eq,
+    plan: p.plan,
+  });
   const what = `${sideRu(p.side)} ${p.lev}x ${p.base}`;
   if (kind === 'liq') return { tone: 'bad', text: `Ликвидация: ${what} по ${fmtNum(price, p.dp)} · ${usd(pnl)}` };
   if (kind === 'tp') return { tone: 'ok', text: `Тейк-профит: ${what} · ${usd(pnl)}` };

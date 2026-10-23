@@ -237,7 +237,7 @@ function Broadcast({ data, onSent }: { data: Data; onSent(): void }) {
       {data.broadcasts.length > 0 && <h2 className="pf-h" style={{ marginTop: 8 }}>Последние рассылки</h2>}
       {data.broadcasts.map((b) => (
         <div key={b.id} className="ad-row">
-          <span className="ad-clip">{b.kind === 'digest' ? '☀️ Утренний календарь' : b.text}</span>
+          <span className="ad-clip">{b.kind === 'digest' ? '☀️ Утреннее сообщение' : b.text}</span>
           <span className="muted">{ago(b.created_at)}</span>
           <span className="num">
             {b.sent}/{b.sent + b.failed}

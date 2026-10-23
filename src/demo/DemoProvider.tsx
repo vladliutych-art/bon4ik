@@ -28,26 +28,29 @@ const SAVE_SYNC_MS = 30000;
 export const PARTNER_BONUS = 40000;
 const startBalance = () => (hasFullAccess() ? 10000 + PARTNER_BONUS : 10000);
 
-// ---------- Хранение: три ключа по ≤4 КБ (лимит CloudStorage Telegram) ----------
+// ---------- Хранение: ключи по ≤4 КБ (лимит CloudStorage Telegram); история — в двух ключах ----------
 
-const KEYS = { main: 'demo_main', pos: 'demo_pos', hist: 'demo_hist' };
+const KEYS = { main: 'demo_main', pos: 'demo_pos', hist: 'demo_hist', hist2: 'demo_hist2' };
 const MAX_VALUE = 3900;
 const compact = (_k: string, v: unknown) => (typeof v === 'number' ? Number(v.toPrecision(12)) : v);
 
 function save(acc: Account) {
   storageSet(KEYS.main, JSON.stringify({ start: acc.start, balance: acc.balance, holdings: acc.holdings, syncedAt: acc.syncedAt }, compact));
   storageSet(KEYS.pos, JSON.stringify({ positions: acc.positions, orders: acc.orders }, compact));
-  let history = acc.history;
-  let hist = JSON.stringify(history, compact);
-  while (hist.length > MAX_VALUE && history.length) {
-    history = history.slice(0, -5);
-    hist = JSON.stringify(history, compact);
-  }
-  storageSet(KEYS.hist, hist);
+  // Свежие сделки — в первый ключ, сколько влезет; остальные — во второй; что не влезло, отбрасываем.
+  const fit = (items: Account['history']) => {
+    let n = items.length;
+    while (n > 0 && JSON.stringify(items.slice(0, n), compact).length > MAX_VALUE) n--;
+    return n;
+  };
+  const first = fit(acc.history);
+  const rest = acc.history.slice(first);
+  storageSet(KEYS.hist, JSON.stringify(acc.history.slice(0, first), compact));
+  storageSet(KEYS.hist2, JSON.stringify(rest.slice(0, fit(rest)), compact));
 }
 
 async function load(): Promise<Account> {
-  const [main, pos, hist] = await Promise.all([storageGet(KEYS.main), storageGet(KEYS.pos), storageGet(KEYS.hist)]);
+  const [main, pos, hist, hist2] = await Promise.all([storageGet(KEYS.main), storageGet(KEYS.pos), storageGet(KEYS.hist), storageGet(KEYS.hist2)]);
   try {
     if (main) {
       const m = JSON.parse(main);
@@ -59,7 +62,7 @@ async function load(): Promise<Account> {
         syncedAt: m.syncedAt || Date.now(),
         positions: p.positions || [],
         orders: p.orders || [],
-        history: hist ? JSON.parse(hist) : [],
+        history: [...(hist ? JSON.parse(hist) : []), ...(hist2 ? JSON.parse(hist2) : [])],
       };
     }
   } catch {

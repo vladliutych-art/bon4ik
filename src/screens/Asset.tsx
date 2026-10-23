@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { analyze, fetchMoneyNow, type MoneyNow } from '../analysis/analyze';
 import type { Kline } from '../bybit/rest';
+import { AlertSheet } from '../components/AlertSheet';
 import { ChartTools, type ToolId } from '../components/ChartTools';
+import { useAccount } from '../account/AccountProvider';
 import { MarketSummary } from '../components/MarketSummary';
 import { marketCategory, useInstrument, useTicker, type Market } from '../bybit/hooks';
 import { coinName, displayBase } from '../catalog';
@@ -90,6 +92,9 @@ export function Asset({ market, symbol, favorite, onToggleFavorite, onBack, onTr
   const coinNews = feed.data?.filter((n) => n.coins.some((c) => c.key === newsKey)).slice(0, 4) ?? [];
   const fut = market === 'fut';
   const [tools, setTools] = useChartTools();
+  const [alertOpen, setAlertOpen] = useState(false);
+  const { me } = useAccount();
+  const myAlerts = me?.alerts.filter((a) => a.symbol === symbol && a.category === category).length ?? 0;
   const [candles, setCandles] = useState<Kline[] | null>(null);
   const [money, setMoney] = useState<MoneyNow | null>(null);
   useEffect(() => setCandles(null), [symbol, tf]);
@@ -150,19 +155,32 @@ export function Asset({ market, symbol, favorite, onToggleFavorite, onBack, onTr
         }
         subtitle={`${name ? `${name} · ` : ''}данные Bybit в реальном времени`}
         right={
-          <button
-            className="icon-btn"
-            onClick={() => {
-              haptic();
-              if (!favorite) track({ k: 'fav' });
-              onToggleFavorite();
-            }}
-            aria-label={favorite ? 'Убрать из избранного' : 'Добавить в избранное'}
-            aria-pressed={favorite}
-            style={{ color: favorite ? 'var(--accent)' : 'var(--muted)' }}
-          >
-            <Icon name="star" fill={favorite} />
-          </button>
+          <div style={{ display: 'flex' }}>
+            <button
+              className="icon-btn"
+              onClick={() => {
+                haptic();
+                setAlertOpen(true);
+              }}
+              aria-label={myAlerts ? `Ценовые оповещения: ${myAlerts}` : 'Поставить ценовое оповещение'}
+              style={{ color: myAlerts ? 'var(--accent)' : 'var(--muted)' }}
+            >
+              <Icon name="bell" fill={myAlerts > 0} />
+            </button>
+            <button
+              className="icon-btn"
+              onClick={() => {
+                haptic();
+                if (!favorite) track({ k: 'fav' });
+                onToggleFavorite();
+              }}
+              aria-label={favorite ? 'Убрать из избранного' : 'Добавить в избранное'}
+              aria-pressed={favorite}
+              style={{ color: favorite ? 'var(--accent)' : 'var(--muted)' }}
+            >
+              <Icon name="star" fill={favorite} />
+            </button>
+          </div>
         }
       />
 
@@ -287,6 +305,8 @@ export function Asset({ market, symbol, favorite, onToggleFavorite, onBack, onTr
           <TradesView category={category} symbol={symbol} base={shown} decimals={decimals} />
         )}
       </div>
+
+      {alertOpen && <AlertSheet category={category} symbol={symbol} base={shown} dp={decimals} price={last} onClose={() => setAlertOpen(false)} />}
 
       <div className="bottombar">
         <div style={{ display: 'flex', gap: 10 }}>

@@ -1,3 +1,6 @@
+import { ReviewSheet } from '../components/ReviewSheet';
+import { gradeTrade, reviewable } from '../review/grade';
+import { useReview } from '../review/ReviewProvider';
 import { useState } from 'react';
 import { TopBar } from '../components/TopBar';
 import { useDemo } from '../demo/DemoProvider';
@@ -107,6 +110,9 @@ export function Journal({ onBack }: { onBack(): void }) {
 }
 
 function Entry({ item: h, note, onSave }: { item: HistoryItem; note?: JournalNote; onSave(n: JournalNote | null): void }) {
+  const { ctxOf } = useReview();
+  const [open, setOpen] = useState(false);
+  const grade = reviewable(h) ? gradeTrade(h, ctxOf(h.id)).grade : null;
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(note?.text ?? '');
   const [mood, setMood] = useState(note?.mood);
@@ -119,8 +125,16 @@ function Entry({ item: h, note, onSave }: { item: HistoryItem; note?: JournalNot
           {h.base}
           {h.side && <span className={`pt-badge ${h.side === 'long' ? 'is-up' : 'is-down'}`}>{h.side === 'long' ? 'ЛОНГ' : 'ШОРТ'}</span>}
         </b>
-        <span className={`pt-kind pt-kind--${h.kind}`}>{KIND[h.kind]}</span>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span className={`pt-kind pt-kind--${h.kind}`}>{KIND[h.kind]}</span>
+          {grade && (
+            <button className={`rv-badge rv-badge--${grade}`} aria-label={`Разбор сделки: оценка ${grade}`} onClick={() => setOpen(true)}>
+              {grade}
+            </button>
+          )}
+        </span>
       </div>
+      {open && <ReviewSheet item={h} onClose={() => setOpen(false)} />}
       <div className="pt-row pt-sub num">
         <span>
           {fmtQty(h.qty)} по {fmtNum(h.price, h.dp)}

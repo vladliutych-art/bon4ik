@@ -1,6 +1,7 @@
 // Серверная функция: статус пользователя, заявка UID, настройки, прогресс и напоминания о событиях.
 import { db, upsertUser, type ReminderRow, type UserRow } from './_lib/db.js';
 import { auth, fail, isOwnerId, json, readJson } from './_lib/http.js';
+import { cleanAlert, MAX_ALERTS, type AlertRow } from './_lib/alerts.js';
 import { cleanSnapshot } from './_lib/demo.js';
 import { submitUid } from './_lib/uid.js';
 import type { TgUser } from './_lib/tg.js';
@@ -12,7 +13,10 @@ const touch = (u: TgUser) =>
 
 async function status(user: UserRow) {
   const now = new Date().toISOString();
-  const reminders = await db<Pick<ReminderRow, 'event_id'>[]>(`reminders?select=event_id&tg_id=eq.${user.tg_id}&sent=eq.false&at=gte.${now}`);
+  const [reminders, alerts] = await Promise.all([
+    db<Pick<ReminderRow, 'event_id'>[]>(`reminders?select=event_id&tg_id=eq.${user.tg_id}&sent=eq.false&at=gte.${now}`),
+    db<AlertRow[]>(`price_alerts?select=id,category,symbol,base,dp,price,dir&tg_id=eq.${user.tg_id}&order=created_at`),
+  ]);
   return {
     uid: user.uid,
     uidStatus: user.uid_status,
@@ -21,6 +25,7 @@ async function status(user: UserRow) {
     canWrite: user.can_write,
     owner: isOwnerId(user.tg_id),
     reminders: reminders.map((r) => r.event_id),
+    alerts: alerts.map((a) => ({ ...a, price: Number(a.price) })),
   };
 }
 
@@ -40,6 +45,7 @@ type Body =
   | { action: 'uid'; uid?: string }
   | { action: 'settings'; digest?: boolean; demoAlerts?: boolean; canWrite?: boolean }
   | { action: 'demo'; snapshot?: unknown; active?: boolean }
+  | { action: 'alert'; op?: 'add' | 'del'; id?: number; [k: string]: unknown }
   | { action: 'remind'; id?: string; title?: string; at?: number; on?: boolean };
 
 const num = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(max, Math.round(v))) : undefined);
@@ -116,6 +122,18 @@ export async function POST(req: Request): Promise<Response> {
           await db(`demo_watch?tg_id=eq.${u.id}`, { method: 'PATCH', body: { active_at: now } });
         }
         return json({ ok: true });
+      }
+      case 'alert': {
+        if (body.op === 'del') {
+          await db(`price_alerts?tg_id=eq.${u.id}&id=eq.${Number(body.id)}`, { method: 'DELETE' });
+          return json(await status(user));
+        }
+        const a = cleanAlert(body);
+        if (!a) return fail(400, 'Проверьте цену оповещения');
+        const mine = await db<{ id: number }[]>(`price_alerts?select=id&tg_id=eq.${u.id}`);
+        if (mine.length >= MAX_ALERTS) return fail(429, `Не больше ${MAX_ALERTS} оповещений. Удалите лишние`);
+        await db('price_alerts', { method: 'POST', body: { tg_id: u.id, ...a } });
+        return json(await status(user));
       }
       default:
         return fail(400, 'Неизвестное действие');

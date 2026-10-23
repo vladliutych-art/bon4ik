@@ -5,6 +5,7 @@ import { App } from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { DemoProvider } from './demo/DemoProvider';
 import { LearnProvider } from './learn/LearnProvider';
+import { ReviewProvider } from './review/ReviewProvider';
 import './styles.css';
 import { initTelegram } from './telegram';
 
@@ -20,7 +21,9 @@ createRoot(document.getElementById('root')!).render(
       <DemoProvider>
         <LearnProvider>
           <AccountProvider>
-            <App />
+            <ReviewProvider>
+              <App />
+            </ReviewProvider>
           </AccountProvider>
         </LearnProvider>
       </DemoProvider>

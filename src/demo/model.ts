@@ -38,6 +38,8 @@ export interface Position extends Instr {
   tp?: number;
   sl?: number;
   at: number;
+  plan?: boolean; // перед входом записан план сделки
+  eq?: number; // примерная стоимость счёта в момент входа — для разбора риска
 }
 
 export type OrderSide = 'buy' | 'sell' | FutSide;
@@ -68,6 +70,16 @@ export interface HistoryItem extends Instr {
   fee: number;
   pnl?: number;
   note?: string; // план сделки, записанный перед входом
+  // Для разбора сделки (только у закрытий позиций и продаж на споте):
+  entry?: number;
+  lev?: number;
+  margin?: number;
+  sl?: number;
+  tp?: number;
+  opened?: number; // время входа
+  eq?: number; // стоимость счёта при входе (у спота — при продаже)
+  plan?: boolean;
+  avg?: number; // средняя цена покупки (спот)
 }
 
 export interface Account {

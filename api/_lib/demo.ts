@@ -73,12 +73,12 @@ function lineFor(h: HistoryItem): { kind: Kind; text: string } | null {
 const warnPrice = (p: Position) => p.entry + (p.liq - p.entry) * WARN_SHARE;
 
 // Ночью (23:00–8:00 по Минску) сообщения приходят без звука.
-function isNight(now: number) {
+export function isNight(now: number) {
   const h = Number(new Date(now).toLocaleString('en-GB', { timeZone: 'Europe/Minsk', hour: '2-digit', hour12: false }));
   return h >= 23 || h < 8;
 }
 
-async function fetchMinuteCandles(key: string, from: number, now: number): Promise<Tick[]> {
+export async function fetchMinuteCandles(key: string, from: number, now: number): Promise<Tick[]> {
   const [category, symbol] = key.split(':');
   const start = Math.max(from - 60e3, now - MAX_MINUTES * 60e3);
   const url = `https://api.bybit.com/v5/market/kline?category=${category}&symbol=${symbol}&interval=1&start=${start}&end=${now}&limit=1000`;

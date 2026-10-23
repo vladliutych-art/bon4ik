@@ -1,12 +1,14 @@
 // Расписание (вызывает pg_cron из Supabase): напоминания о событиях каждые 5 минут,
-// утренний календарь в 9:00 по Минску (?digest=1) и демо-сделки каждую минуту (?demo=1).
+// утреннее сообщение (задание дня и события) в 9:00 по Минску (?digest=1), демо-сделки и ценовые оповещения каждую минуту (?demo=1).
 import { loadCalendar } from './calendar.js';
+import { runPriceAlerts } from './_lib/alerts.js';
 import { runDemoWatch } from './_lib/demo.js';
 import { db, inList, type ReminderRow, type UserRow } from './_lib/db.js';
 import { fail, json } from './_lib/http.js';
 import { sendMany, sendTo } from './_lib/send.js';
 import { digest, reminder } from './_lib/texts.js';
 import { openAppButton } from './_lib/tg.js';
+import { DAILY_XP, dailyTask } from '../src/learn/daily.js';
 
 const LEAD_MS = 15 * 60e3;
 const STALE_MS = 30 * 60e3; // событие давно прошло (сервер не работал) — не напоминаем
@@ -16,7 +18,10 @@ export async function GET(req: Request): Promise<Response> {
   if (!process.env.CRON_SECRET || req.headers.get('authorization') !== `Bearer ${process.env.CRON_SECRET}`) return fail(401, 'нет доступа');
   const out: Record<string, unknown> = {};
   try {
-    if (new URL(req.url).searchParams.has('demo')) return json({ demo: await runDemoWatch() });
+    if (new URL(req.url).searchParams.has('demo')) {
+      const [demo, alerts] = await Promise.all([runDemoWatch(), runPriceAlerts()]);
+      return json({ demo, alerts });
+    }
     out.reminders = await sendReminders();
     if (new URL(req.url).searchParams.has('digest')) out.digest = await sendDigest();
   } catch (e) {
@@ -46,10 +51,11 @@ const minskTime = (t: number) => new Date(t).toLocaleTimeString('ru-RU', { timeZ
 
 async function sendDigest() {
   const day = minskDay(Date.now());
-  const events = (await loadCalendar()).filter((e) => minskDay(e.at) === day);
-  if (!events.length) return { day, events: 0 };
+  const events = (await loadCalendar().catch(() => [])).filter((e) => minskDay(e.at) === day);
   const lines = events.map((e) => `${minskTime(e.at)} ${e.impact === 'high' ? '🔴' : '🟠'} ${e.title}${e.forecast ? ` — прогноз ${e.forecast}` : ''}`);
-  const text = digest(lines);
+  // Сообщение приходит каждый день: задание дня есть всегда, события — когда они есть.
+  const task = dailyTask();
+  const text = digest({ title: task.title, text: task.text, xp: DAILY_XP }, lines);
   // Одна запись на день: повторный вызов в тот же день ничего не отправит.
   const [row] = await db<{ id: number }[]>('broadcasts?on_conflict=day', {
     method: 'POST',
@@ -61,7 +67,7 @@ async function sendDigest() {
   const r = await sendMany(
     users.map((u) => u.tg_id),
     text,
-    openAppButton('Открыть календарь'),
+    openAppButton(),
   );
   await db(`broadcasts?id=eq.${row.id}`, { method: 'PATCH', body: r });
   return { day, events: events.length, ...r };

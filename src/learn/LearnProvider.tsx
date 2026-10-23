@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { isOwner, useFullAccess } from '../access';
 import { storageGet, storageSet } from '../telegram';
 import { COURSE, findLesson, requiredLessons } from './content';
+import { DAILY_XP, dailyDay, dailyTask, dayStart } from './daily';
+import { practiceDone } from './practice';
 import { onTrack, track, type StampedEvent } from './track';
 
 export const PASS_PCT = 80;
@@ -35,11 +37,19 @@ interface State {
   events: StampedEvent[];
   notes: Record<string, JournalNote>; // id сделки в истории → заметка
   crashes: string[]; // изученные разборы обвалов
+  review: Record<string, [box: number, dueDay: number]>; // тренировка ошибок: вопрос → ступень и день повтора
+  daily: number; // день (по Минску), когда последнее задание дня выполнено
 }
 
-const EMPTY: State = { academy: null, xp: 0, streak: { day: '', n: 0 }, lessons: {}, practice: {}, exams: {}, events: [], notes: {}, crashes: [] };
+const EMPTY: State = { academy: null, xp: 0, streak: { day: '', n: 0 }, lessons: {}, practice: {}, exams: {}, events: [], notes: {}, crashes: [], review: {}, daily: 0 };
 
-const KEYS = { main: 'learn_main', lessons: 'learn_lessons', events: 'learn_events', notes: 'journal' };
+const KEYS = { main: 'learn_main', lessons: 'learn_lessons', events: 'learn_events', notes: 'journal', review: 'learn_review' };
+
+// Тренировка ошибок: ошибка → повтор через 1 день; верно → через 3, потом через 7; ещё раз верно — выучено.
+const REVIEW_DAYS = [1, 3, 7];
+const MAX_REVIEW = 150;
+const dayNo = (t = Date.now()) => Math.floor(t / 86400e3);
+export const reviewDue = (r: State['review']) => Object.keys(r).filter((id) => r[id][1] <= dayNo());
 const MAX_EVENTS = 40;
 const MAX_NOTES = 25;
 
@@ -68,6 +78,8 @@ interface LearnContext {
   setNote(historyId: string, note: JournalNote | null): void;
   markCrash(id: string): void;
   addXp(n: number): void;
+  // Ответы с первой попытки: из уроков и экзаменов ('learn') или из самой тренировки ('review').
+  recordAnswers(results: { id: string; ok: boolean }[], source: 'learn' | 'review'): void;
   moduleOpen(moduleId: string): boolean; // бонусные модули — только с полным доступом
   // Доступы (с учётом режима академии и владельца)
   lessonOpen(lessonId: string): boolean;
@@ -93,7 +105,7 @@ export function LearnProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (loaded.current) return;
     loaded.current = true;
-    Promise.all([storageGet(KEYS.main), storageGet(KEYS.lessons), storageGet(KEYS.events), storageGet(KEYS.notes)]).then(([main, lessons, events, notes]) => {
+    Promise.all([storageGet(KEYS.main), storageGet(KEYS.lessons), storageGet(KEYS.events), storageGet(KEYS.notes), storageGet(KEYS.review)]).then(([main, lessons, events, notes, review]) => {
       const parse = <T,>(s: string | null, fallback: T): T => {
         try {
           return s ? (JSON.parse(s) as T) : fallback;
@@ -108,6 +120,7 @@ export function LearnProvider({ children }: { children: ReactNode }) {
         // события, пришедшие до загрузки, не теряем
         events: [...parse<StampedEvent[]>(events, []), ...cur.events].slice(-MAX_EVENTS),
         notes: parse(notes, {}),
+        review: parse(review, {}),
       }));
       setReady(true);
     });
@@ -119,15 +132,24 @@ export function LearnProvider({ children }: { children: ReactNode }) {
     if (!ready) return;
     window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {
-      const { academy, xp, streak, practice, exams, crashes } = state;
-      storageSet(KEYS.main, JSON.stringify({ academy, xp, streak, practice, exams, crashes }));
+      const { academy, xp, streak, practice, exams, crashes, daily } = state;
+      storageSet(KEYS.main, JSON.stringify({ academy, xp, streak, practice, exams, crashes, daily }));
       storageSet(KEYS.lessons, JSON.stringify(state.lessons));
       storageSet(KEYS.events, JSON.stringify(state.events));
       storageSet(KEYS.notes, JSON.stringify(state.notes));
+      storageSet(KEYS.review, JSON.stringify(state.review));
     }, 400);
   }, [state, ready]);
 
   useEffect(() => onTrack((e) => setState((s) => ({ ...s, events: [...s.events, e].slice(-MAX_EVENTS) }))), []);
+
+  // Задание дня засчитывается само, как практика урока: +50 XP и продление серии.
+  useEffect(() => {
+    if (!ready) return;
+    const day = dailyDay();
+    if (state.daily === day || !practiceDone(dailyTask(day).check, dayStart(day), state.events)) return;
+    setState((s) => (s.daily === day ? s : { ...s, daily: day, xp: s.xp + DAILY_XP, streak: bumpStreak(s.streak) }));
+  }, [ready, state.events, state.daily]);
 
   const setAcademy = useCallback((on: boolean) => setState((s) => ({ ...s, academy: on })), []);
 
@@ -181,6 +203,27 @@ export function LearnProvider({ children }: { children: ReactNode }) {
 
   const addXp = useCallback((n: number) => setState((s) => ({ ...s, xp: s.xp + n })), []);
 
+  const recordAnswers = useCallback((results: { id: string; ok: boolean }[], source: 'learn' | 'review') => {
+    setState((s) => {
+      const review = { ...s.review };
+      let xp = s.xp;
+      const today = dayNo();
+      for (const r of results) {
+        if (!r.ok) review[r.id] = [0, today + REVIEW_DAYS[0]];
+        else if (source === 'review' && review[r.id]) {
+          xp += 5;
+          const box = review[r.id][0] + 1;
+          if (box >= REVIEW_DAYS.length) delete review[r.id];
+          else review[r.id] = [box, today + REVIEW_DAYS[box]];
+        }
+      }
+      // Не больше MAX_REVIEW вопросов: лишние — самые дальние по сроку.
+      const ids = Object.keys(review).sort((a, b) => review[a][1] - review[b][1]);
+      for (const id of ids.slice(MAX_REVIEW)) delete review[id];
+      return { ...s, xp, review, streak: source === 'review' ? bumpStreak(s.streak) : s.streak };
+    });
+  }, []);
+
   const academyOn = state.academy === true && !isOwner;
   const fullAccess = useFullAccess();
 
@@ -217,8 +260,8 @@ export function LearnProvider({ children }: { children: ReactNode }) {
     };
     const riskModule = COURSE.find((m) => m.unlocks === 'futures');
     const futuresOpen = !academyOn || !riskModule || !!state.exams[riskModule.id]?.passed;
-    return { academyOn, state, ready, setAcademy, startPractice, completeLesson, recordExam, setNote, markCrash, addXp, moduleOpen, lessonOpen, examOpen, retakeIn, futuresOpen };
-  }, [state, ready, academyOn, fullAccess, setAcademy, startPractice, completeLesson, recordExam, setNote, markCrash, addXp]);
+    return { academyOn, state, ready, setAcademy, startPractice, completeLesson, recordExam, setNote, markCrash, addXp, recordAnswers, moduleOpen, lessonOpen, examOpen, retakeIn, futuresOpen };
+  }, [state, ready, academyOn, fullAccess, setAcademy, startPractice, completeLesson, recordExam, setNote, markCrash, addXp, recordAnswers]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

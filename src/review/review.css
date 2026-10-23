@@ -1,0 +1,26 @@
+/* Разбор сделки */
+.rv-head { display: flex; gap: 14px; align-items: center; }
+.rv-head h2 { margin: 2px 0; font-family: var(--display); font-size: 17px; }
+.rv-head small { font-size: 12px; }
+.rv-grade {
+  flex: none; width: 56px; height: 56px; border-radius: 16px; display: flex; align-items: center; justify-content: center;
+  font-family: var(--display); font-size: 28px; font-weight: 800; color: var(--bg);
+}
+.rv-grade--A { background: var(--up); }
+.rv-grade--B { background: var(--accent); }
+.rv-grade--C { background: var(--warn); }
+.rv-grade--D { background: var(--down); }
+.rv-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.45; }
+.rv-checks li { display: flex; gap: 8px; }
+.rv-checks li > span { flex: none; width: 16px; text-align: center; font-weight: 700; }
+.rv-tip { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: 14px; background: var(--bg); border: 1px solid rgba(200, 240, 75, 0.35); }
+.rv-tip img { flex: none; }
+.rv-tip p { margin: 0; font-size: 14px; line-height: 1.5; }
+.rv-badge {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 6px;
+  font-size: 12px; font-weight: 800; color: var(--bg); border: 0; cursor: pointer;
+}
+.rv-badge--A { background: var(--up); }
+.rv-badge--B { background: var(--accent); }
+.rv-badge--C { background: var(--warn); }
+.rv-badge--D { background: var(--down); }

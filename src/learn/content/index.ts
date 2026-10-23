@@ -32,6 +32,19 @@ export function findModule(id: string) {
   return COURSE.find((m) => m.id === id) || null;
 }
 
+// Вопрос по id — из контрольных уроков или банков экзаменов (для тренировки ошибок).
+export function findQuestion(id: string) {
+  for (const m of COURSE) {
+    for (const l of m.lessons) {
+      const q = l.quiz.find((x) => x.id === id);
+      if (q) return q;
+    }
+    const q = m.exam.bank.find((x) => x.id === id);
+    if (q) return q;
+  }
+  return null;
+}
+
 // Карточка по id — для «пути к ошибкам».
 export function findCard(cardId: string) {
   for (const m of COURSE)

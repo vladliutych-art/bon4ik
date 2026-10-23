@@ -32,6 +32,7 @@ export type LearnEvent =
   | { k: 'ind'; id: string } // включён индикатор или автоуровни на графике
   | { k: 'hint'; id: string } // открыта подсказка «?» к инструменту
   | { k: 'scan' } // открыт сканер рынка
+  | { k: 'review'; n: number } // пройдена тренировка ошибок (n вопросов)
   | { k: 'trade'; d: TradeInfo };
 
 export type StampedEvent = LearnEvent & { at: number };

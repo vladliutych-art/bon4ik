@@ -14,6 +14,8 @@ import { ReadMoney } from './screens/ReadMoney';
 import { useLearn } from './learn/LearnProvider';
 import { onTrack } from './learn/track';
 import { TOOLS_TOUR, TOUR } from './tour/steps';
+import { ReviewSheet } from './components/ReviewSheet';
+import { useReview } from './review/ReviewProvider';
 import { Tour } from './tour/Tour';
 import { LessonScreen } from './screens/LessonScreen';
 import { BottomNav, type Tab } from './components/BottomNav';
@@ -25,6 +27,7 @@ import { Profile } from './screens/Profile';
 import { RefGuide } from './screens/RefGuide';
 import { Admin } from './screens/Admin';
 import { UidScreen } from './screens/UidScreen';
+import { Mistakes } from './screens/Mistakes';
 import { Splash } from './screens/Splash';
 import { setBackButton, storageGet, storageSet } from './telegram';
 
@@ -44,6 +47,7 @@ export type Route =
   | { name: 'findlevel' }
   | { name: 'journal' }
   | { name: 'uid' }
+  | { name: 'mistakes' }
   | { name: 'admin' };
 
 export interface Nav {
@@ -59,6 +63,7 @@ export function App() {
   const [splash, setSplash] = useState(true);
   const [marketPreset, setMarketPreset] = useState<Market>('spot');
   const { lessonOpen } = useLearn();
+  const review = useReview();
   const [tourStep, setTourStep] = useState<number | null>(null);
   const [tourDone, setTourDone] = useState(true);
   const tourRef = useRef<number | null>(null);
@@ -203,9 +208,24 @@ export function App() {
           {...(tourKind === 'tools' ? { label: 'Инструменты', skipText: 'Пропустить' } : {})}
         />
       )}
+      {review.popup && tourStep === null && route.name !== 'onboarding' && (
+        <ReviewSheet
+          item={review.popup}
+          onClose={review.close}
+          onJournal={
+            route.name === 'journal'
+              ? undefined
+              : () => {
+                  review.close();
+                  nav.push({ name: 'journal' });
+                }
+          }
+        />
+      )}
       {route.name === 'refguide' && <RefGuide onBack={nav.back} onUid={() => nav.push({ name: 'uid' })} />}
       {route.name === 'uid' && <UidScreen onBack={nav.back} onGuide={() => nav.push({ name: 'refguide' })} />}
       {route.name === 'admin' && <Admin onBack={nav.back} />}
+      {route.name === 'mistakes' && <Mistakes onBack={nav.back} />}
       {route.name === 'asset' && (
         <Asset
           onCoin={(market, symbol) => nav.push({ name: 'asset', market, symbol })}
@@ -278,6 +298,8 @@ export function App() {
               onCrashes={() => nav.push({ name: 'crashes' })}
               onRefGuide={() => nav.push({ name: 'refguide' })}
               onJournal={() => nav.push({ name: 'journal' })}
+              onMistakes={() => nav.push({ name: 'mistakes' })}
+              onGo={practiceGo}
             />
           )}
           {tab === 'profile' && (

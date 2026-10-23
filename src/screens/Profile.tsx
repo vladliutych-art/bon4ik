@@ -8,6 +8,7 @@ import { equity } from '../demo/model';
 import { fmtNum, fmtPct } from '../format';
 import { confirmDialog, getPlatform, getUserId, getUserName, hapticNotify } from '../telegram';
 import { PARTNER_PERKS } from './UidScreen';
+import '../analysis/analysis.css';
 import './profile.css';
 
 export interface OwnerActions {
@@ -147,7 +148,7 @@ function DemoAccount() {
 }
 
 function BotSettings() {
-  const { me, offline, setDigest, setDemoAlerts } = useAccount();
+  const { me, offline, setDigest, setDemoAlerts, delAlert } = useAccount();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (offline) return null;
@@ -166,8 +167,8 @@ function BotSettings() {
       <h2 className="pf-h">Уведомления в боте</h2>
       <label className="pf-switch">
         <span>
-          Утренний календарь
-          <small>В 9:00 по Минску — какие важные события сегодня. Только в дни, когда они есть.</small>
+          Утреннее сообщение
+          <small>В 9:00 по Минску — задание дня и важные события сегодня.</small>
         </span>
         <input type="checkbox" role="switch" checked={!!me?.digest && !!me.canWrite} disabled={!me || busy} onChange={(e) => toggle(setDigest, e.target.checked)} />
       </label>
@@ -186,8 +187,27 @@ function BotSettings() {
       </label>
       {error && <div className="pf-error">{error}</div>}
       <div className="muted" style={{ fontSize: 12, lineHeight: 1.45 }}>
-        Напоминание за 15 минут до события — колокольчик в «Новости → Календарь событий».
+        Напоминание за 15 минут до события — колокольчик в «Новости → Календарь событий». Ценовое оповещение — кнопка 🔔 на экране монеты.
       </div>
+      {!!me?.alerts.length && (
+        <div>
+          <b style={{ fontSize: 13 }}>Ценовые оповещения · {me.alerts.length} из 10</b>
+          {me.alerts.map((a) => (
+            <div key={a.id} className="ad-row">
+              <span>
+                {a.base}
+                {a.category === 'linear' ? ' · фьючерс' : ''}
+              </span>
+              <span className="num">
+                {a.dir === 'above' ? '▲' : '▼'} {fmtNum(a.price, a.dp)}
+              </span>
+              <button className="an-q" aria-label={`Удалить оповещение ${a.base} ${fmtNum(a.price, a.dp)}`} onClick={() => delAlert(a.id)}>
+                ✕
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

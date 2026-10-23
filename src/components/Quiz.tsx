@@ -17,12 +17,14 @@ interface Props {
   onScored(scorePct: number): void;
   // Все ошибки исправлены (или их не было).
   onComplete(): void;
+  // Какие вопросы отвечены верно с первой попытки — для тренировки ошибок.
+  onAnswered?(results: { id: string; ok: boolean }[]): void;
 }
 
 type Phase = 'answer' | 'result' | 'fix' | 'done';
 
 // Тест без подсказок: сначала все ответы, потом путь к ошибкам, потом исправление.
-export function Quiz({ questions, mode, passPct = 80, onScored, onComplete }: Props) {
+export function Quiz({ questions, mode, passPct = 80, onScored, onComplete, onAnswered }: Props) {
   const [phase, setPhase] = useState<Phase>('answer');
   const [i, setI] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
@@ -51,6 +53,7 @@ export function Quiz({ questions, mode, passPct = 80, onScored, onComplete }: Pr
       const pct = Math.round(((questions.length - w) / questions.length) * 100);
       hapticNotify(mode === 'exam' ? (pct >= passPct ? 'success' : 'error') : w ? 'warning' : 'success');
       onScored(pct);
+      onAnswered?.(questions.map((q, k) => ({ id: q.id, ok: nextAnswers[k] === q.correct })));
       setPhase('result');
     }
   };

@@ -16,6 +16,17 @@ export interface Me {
   canWrite: boolean;
   owner: boolean;
   reminders: string[];
+  alerts: PriceAlert[];
+}
+
+export interface PriceAlert {
+  id: number;
+  category: 'spot' | 'linear';
+  symbol: string;
+  base: string;
+  dp: number;
+  price: number;
+  dir: 'above' | 'below';
 }
 
 export interface RemindEvent {
@@ -33,6 +44,8 @@ interface AccountContext {
   setDemoAlerts(on: boolean): Promise<string | null>;
   toggleReminder(e: RemindEvent): Promise<string | null>;
   allowBot(): Promise<string | null>;
+  addAlert(a: Omit<PriceAlert, 'id'>): Promise<string | null>;
+  delAlert(id: number): Promise<string | null>;
 }
 
 const Ctx = createContext<AccountContext | null>(null);
@@ -223,5 +236,31 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     }
   }, [me, ensureWrite]);
 
-  return <Ctx.Provider value={{ me, offline, partner, submitUid, setDigest, setDemoAlerts, toggleReminder, allowBot }}>{children}</Ctx.Provider>;
+  const addAlert = useCallback(
+    async (a: Omit<PriceAlert, 'id'>) => {
+      if (!me) return 'Оповещения работают в приложении внутри Telegram';
+      try {
+        const w = await ensureWrite(me);
+        if (typeof w === 'string') return w;
+        setMe(await api<Me>('me', { action: 'alert', op: 'add', ...a }));
+        return null;
+      } catch (e) {
+        return errText(e);
+      }
+    },
+    [me, ensureWrite],
+  );
+
+  const delAlert = useCallback(async (id: number) => {
+    setMe((m) => (m ? { ...m, alerts: m.alerts.filter((x) => x.id !== id) } : m));
+    try {
+      setMe(await api<Me>('me', { action: 'alert', op: 'del', id }));
+      return null;
+    } catch (e) {
+      api<Me>('me').then(setMe).catch(() => {});
+      return errText(e);
+    }
+  }, []);
+
+  return <Ctx.Provider value={{ me, offline, partner, submitUid, setDigest, setDemoAlerts, toggleReminder, allowBot, addAlert, delAlert }}>{children}</Ctx.Provider>;
 }
