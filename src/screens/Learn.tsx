@@ -29,6 +29,7 @@ interface Props {
   onGlossary(): void;
   onDuels(): void;
   onGames(): void;
+  onTournament(): void;
 }
 
 type Next =
@@ -81,6 +82,7 @@ export function Learn(p: Props) {
           : 'Тренируйтесь на демо и в тренажёрах';
 
   const tools: { icon: IconName; title: string; sub: string; tone: string; on(): void }[] = [
+    { icon: 'star', title: 'Турнир недели', sub: 'Тройке — XP и значок', tone: 'ln-tool--money', on: p.onTournament },
     { icon: 'star', title: 'Дуэль', sub: 'Вызови друга', tone: 'ln-tool--crash', on: p.onDuels },
     { icon: 'star', title: 'Игры с наградами', sub: 'Боты Telegram', tone: 'ln-tool--money', on: p.onGames },
     { icon: 'search', title: 'Словарь трейдера', sub: 'Термины простым языком', tone: '', on: p.onGlossary },

@@ -32,7 +32,7 @@ interface DuelView {
   winner: number | null;
 }
 
-const fmtR = (r: number | null) => (r === null ? '—' : `${r >= 0 ? '+' : ''}${r.toFixed(1)}R`);
+export const fmtR = (r: number | null) => (r === null ? '—' : `${r >= 0 ? '+' : ''}${r.toFixed(1)}R`);
 const DIR: Record<Dir, string> = { long: 'Лонг', short: 'Шорт', skip: 'Пропуск' };
 
 const share = (d: DuelView) =>
@@ -115,16 +115,16 @@ export function Duel({ id, onBack }: { id: string; onBack(): void }) {
   return <Result d={d} onBack={onBack} />;
 }
 
-function Shell({ onBack, children, subtitle }: { onBack(): void; children: React.ReactNode; subtitle?: string }) {
+function Shell({ onBack, children, subtitle, title }: { onBack(): void; children: React.ReactNode; subtitle?: string; title?: string }) {
   return (
     <div className="screen">
-      <TopBar onBack={onBack} title="Дуэль" subtitle={subtitle ?? '«Что было дальше?»'} />
+      <TopBar onBack={onBack} title={title ?? 'Дуэль'} subtitle={subtitle ?? '«Что было дальше?»'} />
       <div className="scroll ls-body">{children}</div>
     </div>
   );
 }
 
-interface Step {
+export interface Step {
   i: number;
   r: number;
   how: string;
@@ -135,26 +135,56 @@ interface Step {
   candles: Kline[];
 }
 
-// Игра по шагам: сервер отдаёт только начало текущего графика, а продолжение — после того, как решение записано.
 function Play({ d, onBack, onDone }: { d: DuelView; onBack(): void; onDone(v: DuelView): void }) {
-  const { visible, stopPct, rMult } = d.rules;
-  const [i, setI] = useState(d.myN);
+  return (
+    <StepPlay<DuelView>
+      title="Дуэль"
+      start={d.myN}
+      count={d.count}
+      rules={d.rules}
+      initialTotal={(d.role === 'opponent' ? d.opponent : d.creator)?.r ?? 0}
+      loadRound={(i) => api<{ candles: Kline[] }>(`duel?id=${d.id}&round=${i}`)}
+      sendStep={async (i, dir) => {
+        const res = await api<{ step: Step; duel: DuelView }>('duel', { action: 'step', id: d.id, i, dir });
+        const mine = res.duel.role === 'opponent' ? res.duel.opponent : res.duel.creator;
+        return { step: res.step, total: mine?.r ?? 0, result: res.duel };
+      }}
+      onBack={onBack}
+      onDone={(r) => (r ? onDone(r) : onBack())}
+    />
+  );
+}
+
+// Игра по шагам: сервер отдаёт только начало текущего графика, а продолжение — после того, как решение записано.
+export function StepPlay<T>(p: {
+  title: string;
+  start: number;
+  count: number;
+  rules: { visible: number; stopPct: number; rMult: number };
+  initialTotal: number;
+  loadRound(i: number): Promise<{ candles: Kline[] }>;
+  sendStep(i: number, dir: Dir): Promise<{ step: Step; total: number; result: T }>;
+  onBack(): void;
+  onDone(result: T | null): void;
+}) {
+  const { visible, stopPct, rMult } = p.rules;
+  const [i, setI] = useState(p.start);
   const [start, setStart] = useState<Kline[] | null>(null);
   const [step, setStep] = useState<Step | null>(null);
   const [dir, setDir] = useState<Dir | null>(null);
-  const [latest, setLatest] = useState<DuelView>(d);
+  const [latest, setLatest] = useState<T | null>(null);
+  const [total, setTotal] = useState(p.initialTotal);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const mine = latest.role === 'opponent' ? latest.opponent : latest.creator;
-  const total = mine?.r ?? 0;
+  const onBack = p.onBack;
 
   useEffect(() => {
     let alive = true;
     setStart(null);
     setStep(null);
     setError(null);
-    api<{ candles: Kline[] }>(`duel?id=${d.id}&round=${i}`).then(
+    p.loadRound(i).then(
       (r) => {
         if (!alive) return;
         if (r.candles.length < visible) setError('График пришёл не полностью. Попробуйте ещё раз.');
@@ -173,9 +203,10 @@ function Play({ d, onBack, onDone }: { d: DuelView; onBack(): void; onDone(v: Du
     setBusy(true);
     setDir(choice);
     try {
-      const res = await api<{ step: Step; duel: DuelView }>('duel', { action: 'step', id: d.id, i, dir: choice });
+      const res = await p.sendStep(i, choice);
       setStep(res.step);
-      setLatest(res.duel);
+      setTotal(res.total);
+      setLatest(res.result);
       hapticNotify(res.step.r > 0 ? 'success' : res.step.r < 0 ? 'error' : 'warning');
     } catch (e) {
       setError((e as Error).message);
@@ -184,8 +215,8 @@ function Play({ d, onBack, onDone }: { d: DuelView; onBack(): void; onDone(v: Du
   };
 
   const next = () => {
-    if (i + 1 < d.count) setI(i + 1);
-    else onDone(latest);
+    if (i + 1 < p.count) setI(i + 1);
+    else p.onDone(latest);
   };
 
   const candles = step && step.candles.length >= visible ? step.candles : start;
@@ -193,7 +224,7 @@ function Play({ d, onBack, onDone }: { d: DuelView; onBack(): void; onDone(v: Du
   const dp = candles?.length ? (candles[0].close >= 1000 ? 1 : candles[0].close >= 10 ? 2 : 4) : 2;
 
   return (
-    <Shell onBack={onBack} subtitle={`График ${i + 1} из ${d.count} · итог ${fmtR(total)}`}>
+    <Shell onBack={onBack} title={p.title} subtitle={`График ${i + 1} из ${p.count} · итог ${fmtR(total)}`}>
       {error && (
         <>
           <div className="pf-error">{error}</div>
@@ -235,7 +266,7 @@ function Play({ d, onBack, onDone }: { d: DuelView; onBack(): void; onDone(v: Du
                 {step.symbol.replace('USDT', '')} · {step.interval === '60' ? '1ч' : '4ч'} · {new Date(step.date).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })}
               </small>
               <button className="btn btn-accent btn-block" style={{ height: 44 }} onClick={next}>
-                {i + 1 < d.count ? 'Следующий график' : 'Завершить дуэль'}
+                {i + 1 < p.count ? 'Следующий график' : 'Завершить'}
               </button>
             </section>
           )}

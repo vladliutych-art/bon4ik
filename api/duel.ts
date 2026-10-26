@@ -1,26 +1,14 @@
 // Дуэль «Что было дальше?»: двое решают одни и те же 10 отрезков истории, сервер сам считает итог в R.
 import { randomBytes } from 'node:crypto';
-import { simulate, type Dir } from '../src/learn/sim.js';
+import type { Dir } from '../src/learn/sim.js';
+import { isDir, newRounds, playRound, R_MULT, roundStart, ROUNDS, STOP_PCT, TOTAL, VISIBLE, type Round } from './_lib/history.js';
 import { addXpPending, db, upsertUser, type UserRow } from './_lib/db.js';
 import { auth, fail, json, readJson } from './_lib/http.js';
 import { sendTo } from './_lib/send.js';
 import { esc, openAppButton } from './_lib/tg.js';
 
-const ROUNDS = 10;
-const VISIBLE = 80;
-const TOTAL = 120;
-export const STOP_PCT = 2; // одинаковые правила для всех: стоп 2%, цель 2R
-export const R_MULT = 2;
 const WIN_XP = 100;
-const SYMBOLS = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'];
-const INTERVALS = ['60', '240'];
 const BOT = () => process.env.BOT_USERNAME || 'bon4ik_tradebot';
-
-interface Round {
-  symbol: string;
-  interval: string;
-  end: number;
-}
 
 interface DuelRow {
   id: string;
@@ -39,38 +27,7 @@ interface DuelRow {
   expires_at: string;
 }
 
-const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
 export const duelLink = (id: string) => `https://t.me/${BOT()}?start=duel_${id}`;
-const STEP_MS: Record<string, number> = { '60': 3600e3, '240': 4 * 3600e3 };
-
-type Candle = { time: number; open: number; high: number; low: number; close: number; volume: number };
-
-async function candlesOf(r: Round): Promise<Candle[]> {
-  const j = (await (
-    await fetch(`https://api.bybit.com/v5/market/kline?category=linear&symbol=${r.symbol}&interval=${r.interval}&end=${r.end}&limit=${TOTAL}`)
-  ).json()) as { result?: { list: string[][] } };
-  return (j.result?.list ?? []).map((k) => ({ time: +k[0], open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] })).reverse();
-}
-
-// Отрезок без дыр: при создании проверяем каждый график, чтобы никому не попался обрезанный.
-async function newRounds(): Promise<Round[]> {
-  const now = Date.now();
-  const out: Round[] = [];
-  for (let tries = 0; out.length < ROUNDS && tries < ROUNDS * 3; tries++) {
-    const r = { symbol: pick(SYMBOLS), interval: pick(INTERVALS), end: Math.floor(now - 30 * 86400e3 - Math.random() * 640 * 86400e3) };
-    try {
-      if ((await candlesOf(r)).length >= TOTAL) out.push(r);
-    } catch {
-      // Bybit не ответил — попробуем другой отрезок
-    }
-  }
-  if (out.length < ROUNDS) throw new Error('bybit');
-  return out;
-}
-
-// Время свечей заменяем на условное: по меткам времени можно было бы найти настоящий график.
-const hideTime = (list: Candle[], interval: string) => list.map((k, i) => ({ ...k, time: 1_600_000_000_000 + i * (STEP_MS[interval] ?? 3600e3) }));
-
 const nameOf = (u?: Pick<UserRow, 'first_name'> | null) => (u?.first_name || 'Соперник').slice(0, 24);
 
 async function names(ids: (number | null)[]) {
@@ -132,9 +89,9 @@ export async function GET(req: Request): Promise<Response> {
         if (!isOpen(d)) return fail(400, 'Дуэль уже закрыта');
         if (i !== n || i >= ROUNDS) return fail(400, 'Этот график сейчас недоступен');
         const r = d.rounds[i];
-        const list = await candlesOf(r);
-        if (list.length < VISIBLE + 1) return fail(502, 'Bybit не отдал график. Попробуйте ещё раз');
-        return json({ i, interval: r.interval, candles: hideTime(list.slice(0, VISIBLE), r.interval) });
+        const candles = await roundStart(r);
+        if (!candles) return fail(502, 'Bybit не отдал график. Попробуйте ещё раз');
+        return json({ i, interval: r.interval, candles });
       }
       return json(view(d, u.id, await names([d.creator, d.opponent])));
     }
@@ -174,7 +131,7 @@ export async function POST(req: Request): Promise<Response> {
     if (!/^[a-z0-9]{10}$/.test(id)) return fail(400, 'Неверная дуэль');
     const i = Number(body.i);
     const dir = body.dir;
-    if (!Number.isInteger(i) || i < 0 || i >= ROUNDS || (dir !== 'long' && dir !== 'short' && dir !== 'skip')) return fail(400, 'Неверный ход');
+    if (!Number.isInteger(i) || i < 0 || i >= ROUNDS || !isDir(dir)) return fail(400, 'Неверный ход');
     const [d] = await db<DuelRow[]>(`duels?id=eq.${id}`);
     if (!d) return fail(404, 'Дуэль не найдена');
     if (!isOpen(d)) return fail(400, 'Дуэль уже закрыта');
@@ -185,10 +142,8 @@ export async function POST(req: Request): Promise<Response> {
     else return fail(403, 'В этой дуэли уже есть соперник');
     if (d[`${who}_n`] !== i) return fail(409, 'Этот график уже решён');
 
-    const r = d.rounds[i];
-    const list = await candlesOf(r);
-    // Если Bybit отдал обрезанный график — ход засчитывается как 0R, чтобы дуэль не застряла.
-    const o = list.length > VISIBLE ? simulate(list, VISIBLE, dir, STOP_PCT, R_MULT) : { r: 0, how: 'none', exitIdx: VISIBLE - 1 };
+    const step = await playRound(d.rounds[i], i, dir);
+    const o = step;
     const patch: Record<string, unknown> = {
       [`${who}_n`]: i + 1,
       [`${who}_choices`]: [...(d[`${who}_choices`] ?? []), dir],
@@ -228,7 +183,7 @@ export async function POST(req: Request): Promise<Response> {
       }
     }
     return json({
-      step: { i, r: o.r, how: o.how, exitIdx: o.exitIdx, symbol: r.symbol, interval: r.interval, date: list[VISIBLE - 1]?.time ?? r.end, candles: hideTime(list, r.interval) },
+      step,
       duel: view(final, u.id, await names([final.creator, final.opponent])),
     });
   } catch (e) {

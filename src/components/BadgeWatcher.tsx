@@ -32,6 +32,7 @@ export function BadgeWatcher({ paused }: { paused: boolean }) {
         partner: partner || me?.uidStatus === 'approved',
         invitedLearning: me?.invite?.learning ?? 0,
         duelWins: me?.duelWins ?? 0,
+        champCount: me?.champCount ?? 0,
       },
       state.badges ?? {},
     );

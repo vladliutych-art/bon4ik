@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { weekStats } from '../demo/weekStats';
 import { setPartner } from '../access';
 import { PARTNER_BONUS, useDemo } from '../demo/DemoProvider';
 import { equity, type Account } from '../demo/model';
@@ -21,6 +22,7 @@ export interface Me {
   xpPending: number;
   invite: { link: string; invited: number; learning: number; xp: number };
   duelWins?: number;
+  champCount?: number;
 }
 
 export interface PriceAlert {
@@ -138,12 +140,13 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           pnl: a && eqRef.current !== null ? eqRef.current - a.start : undefined,
           academy: state.academy,
           badges: Object.keys(state.badges ?? {}).length,
+          week: a ? weekStats(a.history) : undefined,
           steps: { tour: tour === '1', trade: !!a && (a.history.length > 0 || a.positions.length > 0 || a.holdings.length > 0), lesson: lessons > 0, risk: !!state.exams.m3?.passed },
         }).catch(() => {}),
       );
     }, 5000);
     return () => window.clearTimeout(t);
-  }, [me, ready, state.xp, lessons, state.academy, state.badges]);
+  }, [me, ready, state.xp, lessons, state.academy, state.badges, acc?.history.length]);
 
   // Уведомления о демо-сделках: копия позиций и ордеров уходит на сервер при каждом их изменении,
   // а раз в минуту, пока приложение открыто, — сигнал «я здесь» (тогда бот не дублирует всплывашки).

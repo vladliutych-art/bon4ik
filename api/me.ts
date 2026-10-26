@@ -1,11 +1,11 @@
 // Серверная функция: статус пользователя, заявка UID, настройки, прогресс и напоминания о событиях.
-import { db, upsertUser, type ReminderRow, type UserRow } from './_lib/db.js';
+import { db, upsertUser, type ReminderRow, type UserRow, type WeekStats } from './_lib/db.js';
 import { auth, fail, isOwnerId, json, readJson } from './_lib/http.js';
 import { cleanAlert, MAX_ALERTS, type AlertRow } from './_lib/alerts.js';
 import { cleanSnapshot } from './_lib/demo.js';
 import { submitUid } from './_lib/uid.js';
 import { checkRefBonus, claimPending, inviteStats, REF_XP } from './_lib/invites.js';
-import { leaderboard, rollWeek } from './_lib/rating.js';
+import { leaderboard, rollWeek, weekNo } from './_lib/rating.js';
 import { bot, esc, OWNER_ID, userLabel } from './_lib/tg.js';
 import type { TgUser } from './_lib/tg.js';
 
@@ -37,6 +37,7 @@ async function status(user: UserRow) {
     alerts: alerts.map((a) => ({ ...a, price: Number(a.price) })),
     rating: user.rating,
     duelWins: user.duel_wins ?? 0,
+    champCount: user.champ_count ?? 0,
     xpPending: user.xp_pending ?? 0,
     invite: { ...invite, xp: REF_XP },
   };
@@ -54,7 +55,7 @@ export async function GET(req: Request): Promise<Response> {
 }
 
 type Body =
-  | { action: 'sync'; xp?: number; lessons?: number; equity?: number; pnl?: number; academy?: boolean | null; badges?: number; steps?: Record<string, boolean> }
+  | { action: 'sync'; xp?: number; lessons?: number; equity?: number; pnl?: number; academy?: boolean | null; badges?: number; steps?: Record<string, boolean>; week?: unknown }
   | { action: 'rating' }
   | { action: 'claim'; n?: number }
   | { action: 'uid'; uid?: string }
@@ -70,6 +71,26 @@ function mergeSteps(cur: Record<string, string> | null, steps: Record<string, bo
   const out = { ...(cur ?? {}) };
   for (const k of STEPS) if (steps?.[k] && !out[k]) out[k] = new Date().toISOString();
   return out;
+}
+
+// Сводка недели из приложения: только числа в разумных пределах и короткий совет.
+function cleanWeek(v: unknown): WeekStats | null {
+  if (!v || typeof v !== 'object') return null;
+  const w = v as Record<string, unknown>;
+  const n = (x: unknown, lim = 1e9) => (typeof x === 'number' && Number.isFinite(x) ? Math.max(-lim, Math.min(lim, Math.round(x * 100) / 100)) : 0);
+  if (n(w.week) !== weekNo()) return null;
+  const g = (w.grades && typeof w.grades === 'object' ? w.grades : {}) as Record<string, unknown>;
+  return {
+    week: weekNo(),
+    trades: Math.max(0, Math.round(n(w.trades, 1e5))),
+    wins: Math.max(0, Math.round(n(w.wins, 1e5))),
+    pnl: n(w.pnl),
+    best: n(w.best),
+    worst: n(w.worst),
+    avgR: w.avgR === null ? null : n(w.avgR, 1000),
+    grades: { A: n(g.A, 1e5), B: n(g.B, 1e5), C: n(g.C, 1e5), D: n(g.D, 1e5) },
+    tip: typeof w.tip === 'string' ? w.tip.slice(0, 300) : null,
+  };
 }
 
 const num = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(max, Math.round(v))) : undefined);
@@ -98,6 +119,7 @@ export async function POST(req: Request): Promise<Response> {
             badges: num(body.badges, 100) ?? user.badges ?? 0,
             academy: typeof body.academy === 'boolean' ? body.academy : user.academy,
             milestones: mergeSteps(user.milestones, body.steps),
+            ...(cleanWeek(body.week) ? { week_stats: cleanWeek(body.week) } : {}),
           },
         });
         await checkRefBonus(user, lessons);

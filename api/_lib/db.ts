@@ -31,6 +31,22 @@ export interface UserRow {
   xp_pending: number;
   badges: number;
   duel_wins: number;
+  champ_count: number;
+  week_stats: WeekStats | null;
+  weekly_sent_week: number | null;
+}
+
+// Сводка демо-сделок за неделю: считает приложение (история сделок хранится только в Telegram).
+export interface WeekStats {
+  week: number;
+  trades: number;
+  wins: number;
+  pnl: number;
+  best: number;
+  worst: number;
+  avgR: number | null;
+  grades: Record<string, number>;
+  tip: string | null;
 }
 
 export interface UidRequestRow {

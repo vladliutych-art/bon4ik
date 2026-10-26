@@ -4,6 +4,8 @@ import { loadCalendar } from './calendar.js';
 import { runPriceAlerts } from './_lib/alerts.js';
 import { runDemoWatch } from './_lib/demo.js';
 import { runRealWatch } from './_lib/realwatch.js';
+import { settleTourney } from './_lib/tourney.js';
+import { sendWeekly } from './_lib/weekly.js';
 import { db, inList, type ReminderRow, type UserRow } from './_lib/db.js';
 import { fail, json } from './_lib/http.js';
 import { sendMany, sendTo } from './_lib/send.js';
@@ -21,6 +23,9 @@ export async function GET(req: Request): Promise<Response> {
   if (!process.env.CRON_SECRET || req.headers.get('authorization') !== `Bearer ${process.env.CRON_SECRET}`) return fail(401, 'нет доступа');
   const out: Record<string, unknown> = {};
   try {
+    const q = new URL(req.url).searchParams;
+    if (q.has('weekly')) return json({ weekly: await sendWeekly() });
+    if (q.has('tourney')) return json({ tourney: await settleTourney() });
     if (new URL(req.url).searchParams.has('demo')) {
       const [demo, alerts, real] = await Promise.all([runDemoWatch(), runPriceAlerts(), runRealWatch().catch((e) => ({ error: String(e) }))]);
       return json({ demo, alerts, real });
