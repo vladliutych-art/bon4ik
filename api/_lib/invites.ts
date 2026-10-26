@@ -1,5 +1,5 @@
 // «Пригласи друга»: ссылка на бота с кодом приглашения. Бонус +200 XP обоим, когда друг прошёл первый урок.
-import { db, type UserRow } from './db.js';
+import { addXpPending, db, type UserRow } from './db.js';
 import { sendTo } from './send.js';
 import { esc, openAppButton } from './tg.js';
 
@@ -16,9 +16,9 @@ export function refFrom(text: string, selfId: number) {
 }
 
 async function addPending(tgId: number, n: number) {
-  const [u] = await db<Pick<UserRow, 'xp_pending'>[]>(`users?select=xp_pending&tg_id=eq.${tgId}`);
-  if (!u) return false;
-  await db(`users?tg_id=eq.${tgId}`, { method: 'PATCH', body: { xp_pending: (u.xp_pending ?? 0) + n } });
+  const exists = await db<{ tg_id: number }[]>(`users?select=tg_id&tg_id=eq.${tgId}`);
+  if (!exists.length) return false;
+  await addXpPending(tgId, n);
   return true;
 }
 
@@ -41,10 +41,9 @@ export async function checkRefBonus(u: UserRow, lessons: number) {
   }
 }
 
-// Списываем XP, которые приложение забрало.
+// Списываем XP, которые приложение забрало (атомарно: параллельное начисление не потеряется).
 export async function claimPending(u: UserRow, n: number) {
-  const left = Math.max(0, (u.xp_pending ?? 0) - Math.max(0, Math.round(n)));
-  await db(`users?tg_id=eq.${u.tg_id}`, { method: 'PATCH', body: { xp_pending: left } });
+  await addXpPending(u.tg_id, -Math.max(0, Math.round(n)));
 }
 
 export async function inviteStats(tgId: number) {

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../account/api';
 import { useAccount } from '../account/AccountProvider';
-import { fetchKlines, type Kline } from '../bybit/rest';
+import type { Kline } from '../bybit/rest';
 import { StaticChart, type ChartMarker } from '../components/StaticChart';
 import { TopBar } from '../components/TopBar';
-import { simulate, type Dir } from '../learn/sim';
+import type { Dir } from '../learn/sim';
 import { haptic, hapticNotify, openExternal } from '../telegram';
 import './learn.css';
 import './profile.css';
@@ -12,6 +12,7 @@ import './profile.css';
 interface Side {
   name: string;
   played: boolean;
+  n: number;
   r: number | null;
   choices: Dir[] | null;
 }
@@ -21,11 +22,12 @@ interface DuelView {
   role: 'creator' | 'opponent' | 'guest';
   status: 'open' | 'done' | 'expired';
   expiresAt: string;
-  rounds: { symbol: string; interval: string; end: number }[];
+  count: number;
+  rounds: { symbol: string; interval: string; end: number }[] | null;
   rules: { stopPct: number; rMult: number; visible: number; total: number };
   creator: Side;
   opponent: Side | null;
-  myChoices: Dir[] | null;
+  myN: number;
   youWon: boolean;
   winner: number | null;
 }
@@ -62,7 +64,7 @@ export function Duels({ onBack, onOpen }: { onBack(): void; onOpen(id: string): 
   const status = (d: DuelView) => {
     if (d.status === 'done') return d.winner === null ? '🤝 Ничья' : d.youWon ? '🏆 Победа' : '😤 Поражение';
     if (d.status === 'expired') return 'Время вышло';
-    if (!d.myChoices) return '▶ Твой ход';
+    if (d.myN < d.count) return '▶ Твой ход';
     return d.opponent ? 'Ждём соперника' : 'Ждём, кто примет вызов';
   };
 
@@ -108,7 +110,7 @@ export function Duel({ id, onBack }: { id: string; onBack(): void }) {
 
   if (error) return <Shell onBack={onBack}><div className="state">{error}</div></Shell>;
   if (!d) return <Shell onBack={onBack}><div className="state">Загружаем дуэль…</div></Shell>;
-  const canPlay = d.status === 'open' && !d.myChoices && (d.role !== 'guest' || !d.opponent);
+  const canPlay = d.status === 'open' && Date.parse(d.expiresAt) > Date.now() && d.myN < d.count && (d.role !== 'guest' || !d.opponent);
   if (canPlay) return <Play d={d} onBack={onBack} onDone={setD} />;
   return <Result d={d} onBack={onBack} />;
 }
@@ -122,87 +124,118 @@ function Shell({ onBack, children, subtitle }: { onBack(): void; children: React
   );
 }
 
+interface Step {
+  i: number;
+  r: number;
+  how: string;
+  exitIdx: number;
+  symbol: string;
+  interval: string;
+  date: number;
+  candles: Kline[];
+}
+
+// Игра по шагам: сервер отдаёт только начало текущего графика, а продолжение — после того, как решение записано.
 function Play({ d, onBack, onDone }: { d: DuelView; onBack(): void; onDone(v: DuelView): void }) {
   const { visible, stopPct, rMult } = d.rules;
-  const [i, setI] = useState(0);
-  const [candles, setCandles] = useState<Kline[] | null>(null);
-  const [choices, setChoices] = useState<Dir[]>([]);
-  const [outcome, setOutcome] = useState<{ r: number; how: string; exitIdx: number } | null>(null);
-  const [total, setTotal] = useState(0);
-  const [sending, setSending] = useState(false);
+  const [i, setI] = useState(d.myN);
+  const [start, setStart] = useState<Kline[] | null>(null);
+  const [step, setStep] = useState<Step | null>(null);
+  const [dir, setDir] = useState<Dir | null>(null);
+  const [latest, setLatest] = useState<DuelView>(d);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const round = d.rounds[i];
+  const [attempt, setAttempt] = useState(0);
+  const mine = latest.role === 'opponent' ? latest.opponent : latest.creator;
+  const total = mine?.r ?? 0;
 
   useEffect(() => {
-    setCandles(null);
-    setOutcome(null);
-    fetchKlines('linear', round.symbol, round.interval, d.rules.total, round.end).then(setCandles, () => setError('Не удалось загрузить график. Проверьте связь.'));
-  }, [i]); // eslint-disable-line react-hooks/exhaustive-deps
+    let alive = true;
+    setStart(null);
+    setStep(null);
+    setError(null);
+    api<{ candles: Kline[] }>(`duel?id=${d.id}&round=${i}`).then(
+      (r) => {
+        if (!alive) return;
+        if (r.candles.length < visible) setError('График пришёл не полностью. Попробуйте ещё раз.');
+        else setStart(r.candles);
+      },
+      (e) => alive && setError(e.message),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [i, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const decide = (dir: Dir) => {
-    if (!candles || outcome) return;
+  const decide = async (choice: Dir) => {
+    if (!start || step || busy) return;
     haptic();
-    const o = simulate(candles, visible, dir, stopPct, rMult);
-    setOutcome({ r: o.r, how: o.how, exitIdx: o.exitIdx });
-    setChoices((c) => [...c, dir]);
-    setTotal((t) => t + o.r);
-    hapticNotify(o.r > 0 ? 'success' : o.r < 0 ? 'error' : 'warning');
-  };
-
-  const next = async () => {
-    if (i + 1 < d.rounds.length) {
-      setI(i + 1);
-      return;
-    }
-    setSending(true);
+    setBusy(true);
+    setDir(choice);
     try {
-      onDone(await api<DuelView>('duel', { action: 'play', id: d.id, choices }));
+      const res = await api<{ step: Step; duel: DuelView }>('duel', { action: 'step', id: d.id, i, dir: choice });
+      setStep(res.step);
+      setLatest(res.duel);
+      hapticNotify(res.step.r > 0 ? 'success' : res.step.r < 0 ? 'error' : 'warning');
     } catch (e) {
       setError((e as Error).message);
     }
-    setSending(false);
+    setBusy(false);
   };
 
-  const shown = candles ? (outcome ? candles : candles.slice(0, visible)) : [];
-  const markers: ChartMarker[] =
-    candles && outcome ? [{ time: candles[visible - 1].time, text: 'Решение', color: '#C8F04B', position: 'aboveBar', shape: 'arrowDown' }] : [];
-  const dp = candles ? (candles[0].close >= 1000 ? 1 : candles[0].close >= 10 ? 2 : 4) : 2;
+  const next = () => {
+    if (i + 1 < d.count) setI(i + 1);
+    else onDone(latest);
+  };
+
+  const candles = step && step.candles.length >= visible ? step.candles : start;
+  const markers: ChartMarker[] = step && candles ? [{ time: candles[visible - 1].time, text: 'Решение', color: '#C8F04B', position: 'aboveBar', shape: 'arrowDown' }] : [];
+  const dp = candles?.length ? (candles[0].close >= 1000 ? 1 : candles[0].close >= 10 ? 2 : 4) : 2;
 
   return (
-    <Shell onBack={onBack} subtitle={`График ${i + 1} из ${d.rounds.length} · итог ${fmtR(total)}`}>
-      {error && <div className="pf-error">{error}</div>}
+    <Shell onBack={onBack} subtitle={`График ${i + 1} из ${d.count} · итог ${fmtR(total)}`}>
+      {error && (
+        <>
+          <div className="pf-error">{error}</div>
+          {!step && (
+            <button className="btn btn-block" style={{ height: 44, marginTop: 8 }} onClick={() => setAttempt((a) => a + 1)}>
+              Попробовать ещё раз
+            </button>
+          )}
+        </>
+      )}
       {!candles && !error && <div className="state">Загружаем график…</div>}
       {candles && (
         <>
-          <StaticChart candles={shown} precision={dp} markers={markers} height={260} hideTime />
-          {!outcome ? (
+          <StaticChart candles={candles} precision={dp} markers={markers} height={260} hideTime />
+          {!step ? (
             <>
               <p className="muted" style={{ fontSize: 13, margin: '10px 0' }}>
                 Что дальше? Стоп {stopPct}%, цель {rMult}R. Дата и монета скрыты.
               </p>
               <div style={{ display: 'flex', gap: 8 }}>
-                <button className="btn" style={{ flex: 1, height: 46, background: 'var(--up)', borderColor: 'var(--up)', color: 'var(--bg)' }} onClick={() => decide('long')}>
+                <button className="btn" disabled={busy} style={{ flex: 1, height: 46, background: 'var(--up)', borderColor: 'var(--up)', color: 'var(--bg)' }} onClick={() => decide('long')}>
                   Лонг ▲
                 </button>
-                <button className="btn" style={{ flex: 1, height: 46, background: 'var(--down)', borderColor: 'var(--down)', color: 'var(--bg)' }} onClick={() => decide('short')}>
+                <button className="btn" disabled={busy} style={{ flex: 1, height: 46, background: 'var(--down)', borderColor: 'var(--down)', color: 'var(--bg)' }} onClick={() => decide('short')}>
                   Шорт ▼
                 </button>
-                <button className="btn" style={{ flex: 1, height: 46 }} onClick={() => decide('skip')}>
+                <button className="btn" disabled={busy} style={{ flex: 1, height: 46 }} onClick={() => decide('skip')}>
                   Пропуск
                 </button>
               </div>
             </>
           ) : (
             <section className="card pf-section" style={{ marginTop: 10 }}>
-              <b className={outcome.r > 0 ? 'up' : outcome.r < 0 ? 'down' : ''}>
-                {DIR[choices[choices.length - 1]]}: {fmtR(outcome.r)}
-                {outcome.how === 'tp' ? ' — тейк' : outcome.how === 'sl' ? ' — стоп' : outcome.how === 'time' ? ' — закрыто по времени' : ''}
+              <b className={step.r > 0 ? 'up' : step.r < 0 ? 'down' : ''}>
+                {dir ? DIR[dir] : ''}: {fmtR(step.r)}
+                {step.how === 'tp' ? ' — тейк' : step.how === 'sl' ? ' — стоп' : step.how === 'time' ? ' — закрыто по времени' : step.how === 'none' ? ' — график недоступен, засчитано 0' : ''}
               </b>
               <small className="muted">
-                {round.symbol.replace('USDT', '')} · {round.interval === '60' ? '1ч' : '4ч'} · {new Date(candles[visible - 1].time).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })}
+                {step.symbol.replace('USDT', '')} · {step.interval === '60' ? '1ч' : '4ч'} · {new Date(step.date).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })}
               </small>
-              <button className="btn btn-accent btn-block" style={{ height: 44 }} disabled={sending} onClick={next}>
-                {i + 1 < d.rounds.length ? 'Следующий график' : sending ? 'Отправляем…' : 'Завершить дуэль'}
+              <button className="btn btn-accent btn-block" style={{ height: 44 }} onClick={next}>
+                {i + 1 < d.count ? 'Следующий график' : 'Завершить дуэль'}
               </button>
             </section>
           )}
@@ -244,10 +277,10 @@ function Result({ d, onBack }: { d: DuelView; onBack(): void }) {
           </>
         )}
       </section>
-      {d.status === 'done' && me?.choices && other?.choices && (
+      {d.status === 'done' && d.rounds && me?.choices && other?.choices && (
         <section className="card pf-section" style={{ marginTop: 12 }}>
           <h2 className="pf-h">По графикам</h2>
-          {d.rounds.map((r, k) => (
+          {d.rounds!.map((r, k) => (
             <div key={k} className="ad-row">
               <span>
                 {k + 1}. {r.symbol.replace('USDT', '')} {r.interval === '60' ? '1ч' : '4ч'}

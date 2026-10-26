@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isOwner, useFullAccess } from '../access';
-import { storageGet, storageSet } from '../telegram';
+import { fitCount, storageGet, storageSet } from '../telegram';
 import { COURSE, findLesson, findQuestion, loadCourse, requiredLessons } from './content';
 import { DAILY_XP, dailyDay, dailyTask, dayStart } from './daily';
 import { practiceDone } from './practice';
@@ -53,17 +53,19 @@ const KEYS = { main: 'learn_main', lessons: 'learn_lessons', events: 'learn_even
 const REVIEW_DAYS = [1, 3, 7];
 const MAX_REVIEW = 150;
 const MAX_MISTAKES_JSON = 3800;
-const dayNo = (t = Date.now()) => Math.floor(t / 86400e3);
+// Дни считаем по Минску — как задание дня: новый день начинается в полночь, а не в 03:00 (UTC).
+const dayNo = (t = Date.now()) => dailyDay(t);
 export const reviewDue = (r: State['review']) => Object.keys(r).filter((id) => r[id][1] <= dayNo());
 const MAX_EVENTS = 40;
 const MAX_NOTES = 25;
 
-const today = () => new Date().toISOString().slice(0, 10);
+const minskDate = (t: number) => new Date(t + 3 * 3600e3).toISOString().slice(0, 10);
+const today = () => minskDate(Date.now());
 
 function bumpStreak(s: State['streak']): State['streak'] {
   const d = today();
   if (s.day === d) return s;
-  const yesterday = new Date(Date.now() - 86400e3).toISOString().slice(0, 10);
+  const yesterday = minskDate(Date.now() - 86400e3);
   return { day: d, n: s.day === yesterday ? s.n + 1 : 1 };
 }
 
@@ -144,8 +146,12 @@ export function LearnProvider({ children }: { children: ReactNode }) {
       const { academy, xp, streak, practice, exams, crashes, daily, dailyCount, badges } = state;
       storageSet(KEYS.main, JSON.stringify({ academy, xp, streak, practice, exams, crashes, daily, dailyCount, badges }));
       storageSet(KEYS.lessons, JSON.stringify(state.lessons));
-      storageSet(KEYS.events, JSON.stringify(state.events));
-      storageSet(KEYS.notes, JSON.stringify(state.notes));
+      // События и заметки обрезаем по размеру: сверх лимита хранилища запись молча не проходит.
+      const ev = state.events.slice(-fitCount([...state.events].reverse()));
+      storageSet(KEYS.events, JSON.stringify(ev));
+      const noteIds = Object.keys(state.notes).reverse(); // свежие — в конце
+      const keep = noteIds.slice(0, fitCount(noteIds.map((id) => [id, state.notes[id]])));
+      storageSet(KEYS.notes, JSON.stringify(Object.fromEntries(keep.reverse().map((id) => [id, state.notes[id]]))));
       storageSet(KEYS.review, JSON.stringify(state.review));
       storageSet(KEYS.mistakes, JSON.stringify(state.mistakes));
     }, 400);

@@ -104,10 +104,23 @@ export function setBackButton(handler: (() => void) | null): () => void {
 
 const cloud = inTelegram && tg && tg.isVersionAtLeast('6.9') ? tg.CloudStorage : null;
 
+// Если чтение облака не удалось даже после повторов, больше ничего не записываем в этом запуске:
+// иначе пустое состояние перезапишет настоящий прогресс пользователя.
+let storageBroken = false;
+
 // Облачное хранилище Telegram (привязано к аккаунту) или localStorage в браузере.
 export function storageGet(key: string): Promise<string | null> {
   if (cloud) {
-    return new Promise((resolve) => cloud.getItem(key, (err, value) => resolve(err ? null : value || null)));
+    const once = () => new Promise<{ err: boolean; value: string | null }>((resolve) => cloud.getItem(key, (err, value) => resolve({ err: !!err, value: value || null })));
+    return (async () => {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const r = await once();
+        if (!r.err) return r.value;
+        await new Promise((res) => setTimeout(res, 400 * (attempt + 1)));
+      }
+      storageBroken = true;
+      return null;
+    })();
   }
   try {
     return Promise.resolve(localStorage.getItem(key));
@@ -116,7 +129,18 @@ export function storageGet(key: string): Promise<string | null> {
   }
 }
 
+// Лимит CloudStorage — 4096 символов на значение.
+export const STORAGE_MAX = 3900;
+
+// Сколько первых элементов массива помещается в одно значение хранилища.
+export function fitCount<T>(items: T[], replacer?: (k: string, v: unknown) => unknown, max = STORAGE_MAX) {
+  let n = items.length;
+  while (n > 0 && JSON.stringify(items.slice(0, n), replacer as never).length > max) n--;
+  return n;
+}
+
 export function storageSet(key: string, value: string) {
+  if (storageBroken) return;
   if (cloud) {
     cloud.setItem(key, value);
     return;

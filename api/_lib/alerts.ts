@@ -57,7 +57,8 @@ export async function runPriceAlerts(now = Date.now()) {
     if (!list) continue;
     const since = Math.max(Date.parse(a.created_at), now - STALE_MS);
     const price = Number(a.price);
-    const hit = list.some((k) => k.t + 60e3 > since && (a.dir === 'above' ? k.high >= price : k.low <= price));
+    // Только свечи, начавшиеся после создания: у свечи, открытой раньше, максимум мог быть ещё до оповещения.
+    const hit = list.some((k) => k.t >= since && (a.dir === 'above' ? k.high >= price : k.low <= price));
     if (hit) fired.push(a);
   }
   if (!fired.length) return { alerts: rows.length, fired: 0 };

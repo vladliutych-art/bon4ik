@@ -84,4 +84,8 @@ export async function upsertUser(fields: Partial<UserRow> & { tg_id: number }): 
   return rows[0];
 }
 
+// Атомарно меняет XP к выдаче (и счётчик побед в дуэлях) — без «прочитал-записал», чтобы начисления не терялись.
+export const addXpPending = (tgId: number, delta: number, win = 0) =>
+  db<number>('rpc/add_xp_pending', { method: 'POST', body: { p_tg: tgId, p_delta: Math.round(delta), p_win: win } });
+
 export const inList = (ids: (number | string)[]) => `in.(${ids.join(',')})`;

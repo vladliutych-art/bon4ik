@@ -8,7 +8,7 @@ export const MAKER_FEE = 0.0002; // фьючерсы, лимитный орде�
 export const TAKER_FEE = 0.00055; // фьючерсы, рыночный ордер, TP/SL, ликвидация: 0.055%
 export const MAINT_MARGIN = 0.005; // поддерживающая маржа 0.5% — для цены ликвидации
 
-export const LIMITS = { positions: 10, orders: 10, holdings: 20, history: 40 };
+export const LIMITS = { positions: 10, orders: 10, holdings: 20, history: 30 }; // история — столько, сколько помещается в хранилище
 export const MIN_SPOT_USDT = 1;
 export const MIN_FUT_NOTIONAL = 5;
 

@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { hasFullAccess } from '../access';
 import { fetchKlines, fetchTickers, type Category } from '../bybit/rest';
-import { hapticNotify, storageGet, storageSet } from '../telegram';
+import { fitCount, hapticNotify, storageGet, storageSet } from '../telegram';
 import { processTicks, watchedKeys, type DemoEvent, type Result, type Tick } from './engine';
 import { newAccount, priceKey, type Account, type Prices } from './model';
 import './toasts.css';
@@ -28,41 +28,41 @@ const SAVE_SYNC_MS = 30000;
 export const PARTNER_BONUS = 40000;
 const startBalance = () => (hasFullAccess() ? 10000 + PARTNER_BONUS : 10000);
 
-// ---------- Хранение: ключи по ≤4 КБ (лимит CloudStorage Telegram); история — в двух ключах ----------
+// ---------- Хранение: ключи по ≤4 КБ (лимит CloudStorage Telegram) ----------
+// Позиции и ордера — в отдельных ключах (вместе не помещались), история — в трёх.
 
-const KEYS = { main: 'demo_main', pos: 'demo_pos', hist: 'demo_hist', hist2: 'demo_hist2' };
-const MAX_VALUE = 3900;
+const KEYS = { main: 'demo_main', pos: 'demo_pos', ord: 'demo_ord', hist: ['demo_hist', 'demo_hist2', 'demo_hist3'] };
 const compact = (_k: string, v: unknown) => (typeof v === 'number' ? Number(v.toPrecision(12)) : v);
 
 function save(acc: Account) {
   storageSet(KEYS.main, JSON.stringify({ start: acc.start, balance: acc.balance, holdings: acc.holdings, syncedAt: acc.syncedAt }, compact));
-  storageSet(KEYS.pos, JSON.stringify({ positions: acc.positions, orders: acc.orders }, compact));
-  // Свежие сделки — в первый ключ, сколько влезет; остальные — во второй; что не влезло, отбрасываем.
-  const fit = (items: Account['history']) => {
-    let n = items.length;
-    while (n > 0 && JSON.stringify(items.slice(0, n), compact).length > MAX_VALUE) n--;
-    return n;
-  };
-  const first = fit(acc.history);
-  const rest = acc.history.slice(first);
-  storageSet(KEYS.hist, JSON.stringify(acc.history.slice(0, first), compact));
-  storageSet(KEYS.hist2, JSON.stringify(rest.slice(0, fit(rest)), compact));
+  storageSet(KEYS.pos, JSON.stringify({ positions: acc.positions }, compact));
+  storageSet(KEYS.ord, JSON.stringify({ orders: acc.orders }, compact));
+  // Свежие сделки — в первый ключ, сколько влезет, остальные — в следующие; что не влезло, отбрасываем.
+  let rest = acc.history;
+  for (const key of KEYS.hist) {
+    const n = fitCount(rest, compact);
+    storageSet(key, JSON.stringify(rest.slice(0, n), compact));
+    rest = rest.slice(n);
+  }
 }
 
 async function load(): Promise<Account> {
-  const [main, pos, hist, hist2] = await Promise.all([storageGet(KEYS.main), storageGet(KEYS.pos), storageGet(KEYS.hist), storageGet(KEYS.hist2)]);
+  const [main, pos, ord, ...hist] = await Promise.all([storageGet(KEYS.main), storageGet(KEYS.pos), storageGet(KEYS.ord), ...KEYS.hist.map(storageGet)]);
   try {
     if (main) {
       const m = JSON.parse(main);
       const p = pos ? JSON.parse(pos) : {};
+      // Раньше ордера лежали вместе с позициями — читаем и старый формат.
+      const o = ord ? JSON.parse(ord) : { orders: p.orders };
       return {
         start: m.start,
         balance: m.balance,
         holdings: m.holdings || [],
         syncedAt: m.syncedAt || Date.now(),
         positions: p.positions || [],
-        orders: p.orders || [],
-        history: [...(hist ? JSON.parse(hist) : []), ...(hist2 ? JSON.parse(hist2) : [])],
+        orders: o.orders || [],
+        history: hist.flatMap((h) => (h ? JSON.parse(h) : [])),
       };
     }
   } catch {
@@ -85,14 +85,15 @@ const INTERVALS: [string, number][] = [
 async function catchUp(acc: Account, now: number): Promise<Result> {
   const from = acc.syncedAt;
   const range = now - from;
-  const [interval] = INTERVALS.find(([, ms]) => range / ms <= 1000) || INTERVALS[INTERVALS.length - 1];
+  const [interval, ms] = INTERVALS.find(([, ms]) => range / ms <= 1000) || INTERVALS[INTERVALS.length - 1];
   let cur = acc;
   const events: DemoEvent[] = [];
   for (const key of watchedKeys(acc)) {
     const [category, symbol] = key.split(':') as [Category, string];
     try {
       const candles = await fetchKlines(category, symbol, interval, 1000, now, from);
-      const ticks: Tick[] = candles.filter((k) => k.time >= from).map((k) => ({ t: k.time, high: k.high, low: k.low }));
+      // Свеча, внутри которой закрыли приложение, тоже в счёт: её конец мог задеть стоп или ликвидацию.
+      const ticks: Tick[] = candles.filter((k) => k.time + ms > from).map((k) => ({ t: k.time, high: k.high, low: k.low }));
       const r = processTicks(cur, key, ticks);
       cur = r.acc;
       events.push(...r.events);

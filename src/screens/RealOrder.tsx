@@ -72,23 +72,34 @@ export function RealOrder({ market, symbol, intent, onBack, onDone, onSwitch }: 
   const tp = takePct && price ? price * (long ? 1 + takePct / 100 : 1 - takePct / 100) : undefined;
   const req = { category, symbol, side, type, price: type === 'Limit' ? price : undefined, usdt: num(usdtStr), lev: fut ? lev : undefined, sl, tp };
   const key = JSON.stringify({ ...req, price: type === 'Limit' ? price : 'm', sl: stopPct, tp: takePct });
+  const keyRef = useRef(key);
+  keyRef.current = key;
 
   // Предпросмотр: сервер считает объём, комиссию, риск и проверяет лимиты.
+  // Расчёт привязан к параметрам, для которых он сделан: изменил поле — старый расчёт сразу недействителен,
+  // а запоздавший ответ на старые параметры отбрасывается. Иначе можно подтвердить одну сумму и отправить другую.
+  const [planKey, setPlanKey] = useState<string | null>(null);
   useEffect(() => {
-    if (!req.usdt) {
-      setPlan(null);
-      return;
-    }
+    setPlan(null);
+    setPlanKey(null);
+    if (!req.usdt) return;
+    let alive = true;
     const t = window.setTimeout(() => {
       api<Plan>('real', { action: 'preview', ...req })
         .then((p) => {
+          if (!alive) return;
           setPlan(p);
+          setPlanKey(key);
           setError(null);
         })
-        .catch((e) => setError(e.message));
+        .catch((e) => alive && setError(e.message));
     }, 500);
-    return () => window.clearTimeout(t);
+    return () => {
+      alive = false;
+      window.clearTimeout(t);
+    };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fresh = !!plan && planKey === key;
 
   // Подсказки сумм: доля от стоимости счёта (её знает предпросмотр).
   const [equity, setEquity] = useState<number | null>(null);
@@ -97,7 +108,8 @@ export function RealOrder({ market, symbol, intent, onBack, onDone, onSwitch }: 
   }, []);
 
   const send = async () => {
-    if (!plan || !plan.ok) return;
+    if (!plan || !plan.ok || !fresh) return;
+    const sentKey = key;
     const what = fut ? `${long ? 'Лонг' : 'Шорт'} ${plan.lev}x ${plan.base}` : `${long ? 'Купить' : 'Продать'} ${plan.base}`;
     const lines = [
       `${what} · ${type === 'Market' ? 'по рынку' : `лимит ${fmtNum(plan.price, pdp(plan.price))}`}`,
@@ -111,6 +123,7 @@ export function RealOrder({ market, symbol, intent, onBack, onDone, onSwitch }: 
       'Это РЕАЛЬНЫЕ деньги. Отправить ордер на Bybit?',
     ];
     if (!(await confirmDialog(lines.filter(Boolean).join('\n')))) return;
+    if (sentKey !== keyRef.current) return; // пока было открыто окно, параметры изменились — нужен новый расчёт
     setBusy(true);
     setError(null);
     try {
@@ -283,7 +296,7 @@ export function RealOrder({ market, symbol, intent, onBack, onDone, onSwitch }: 
                 {error}
               </div>
             )}
-            <button className="btn btn-block real-send" style={{ height: 50 }} disabled={!plan?.ok || busy} onClick={send}>
+            <button className="btn btn-block real-send" style={{ height: 50 }} disabled={!plan?.ok || !fresh || busy} onClick={send}>
               {busy ? 'Отправляем на Bybit…' : 'Проверить и отправить'}
             </button>
           </>
