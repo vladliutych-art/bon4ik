@@ -28,7 +28,6 @@ interface Props {
   onMyMistakes(sourceId: string): void;
   onGlossary(): void;
   onDuels(): void;
-  onGames(): void;
   onTournament(): void;
 }
 
@@ -84,7 +83,6 @@ export function Learn(p: Props) {
   const tools: { icon: IconName; title: string; sub: string; tone: string; on(): void }[] = [
     { icon: 'star', title: 'Турнир недели', sub: 'Тройке — XP и значок', tone: 'ln-tool--money', on: p.onTournament },
     { icon: 'star', title: 'Дуэль', sub: 'Вызови друга', tone: 'ln-tool--crash', on: p.onDuels },
-    { icon: 'star', title: 'Игры с наградами', sub: 'Боты Telegram', tone: 'ln-tool--money', on: p.onGames },
     { icon: 'search', title: 'Словарь трейдера', sub: 'Термины простым языком', tone: '', on: p.onGlossary },
     { icon: 'star', title: 'Рейтинг недели', sub: 'Опыт и доходность', tone: 'ln-tool--money', on: p.onRating },
     { icon: 'markets', title: 'Реплей рынка', sub: 'Торговля на прошлом', tone: 'ln-tool--next', on: p.onReplay },

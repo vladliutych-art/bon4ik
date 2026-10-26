@@ -10,6 +10,7 @@ import { useDemo } from '../demo/DemoProvider';
 import { equity } from '../demo/model';
 import { fmtNum, fmtPct } from '../format';
 import { confirmDialog, getPlatform, getUserId, getUserName, hapticNotify, openExternal } from '../telegram';
+import { GamesStrip } from './Games';
 import { PARTNER_PERKS } from './UidScreen';
 import '../analysis/analysis.css';
 import './profile.css';
@@ -26,10 +27,11 @@ interface Props {
   onOpenAdmin(): void;
   onOpenRating(): void;
   onOpenReal(): void;
+  onOpenGames(): void;
   owner: OwnerActions;
 }
 
-export function Profile({ onOpenGuide, onOpenUid, onOpenAdmin, onOpenRating, onOpenReal, owner }: Props) {
+export function Profile({ onOpenGuide, onOpenUid, onOpenAdmin, onOpenRating, onOpenReal, onOpenGames, owner }: Props) {
   const name = getUserName();
   const full = useFullAccess();
   const { me, partner } = useAccount();
@@ -58,6 +60,8 @@ export function Profile({ onOpenGuide, onOpenUid, onOpenAdmin, onOpenRating, onO
             </div>
           </div>
         </div>
+
+        <GamesStrip onAll={onOpenGames} />
 
         <DemoAccount />
 

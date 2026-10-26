@@ -15,6 +15,44 @@ interface Game {
   url: string;
 }
 
+// Лента игр в профиле: открыть игру в одно касание, полный список с предупреждением — по «Все игры».
+export function GamesStrip({ onAll }: { onAll(): void }) {
+  const { offline } = useAccount();
+  const [games, setGames] = useState<Game[] | null>(null);
+  useEffect(() => {
+    if (!offline) api<{ games: Game[] }>('games').then((r) => setGames(r.games), () => setGames([]));
+  }, [offline]);
+  if (offline || !games?.length) return null;
+  return (
+    <section className="card pf-section" aria-label="Игры">
+      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
+        <h2 className="pf-h" style={{ margin: 0 }}>
+          🎮 Отдохнуть: игры
+        </h2>
+        <button className="btn-link" onClick={onAll}>
+          Все игры
+        </button>
+      </div>
+      <div className="gm-strip">
+        {games.map((g) => (
+          <button
+            key={g.id}
+            className="gm-tile"
+            onClick={() => {
+              haptic();
+              openTelegram(g.url);
+            }}
+          >
+            <b>{g.name}</b>
+            <span>{g.earn}</span>
+          </button>
+        ))}
+      </div>
+      <small className="muted">Награды небольшие и могут дешеветь. Играйте бесплатно, не вводите сид-фразу.</small>
+    </section>
+  );
+}
+
 // Каталог игр-ботов с наградами в крипте. Сами игры открываются в Telegram, мы только показываем список и риски.
 export function Games({ onBack }: { onBack(): void }) {
   const { offline } = useAccount();

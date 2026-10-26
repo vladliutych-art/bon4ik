@@ -67,3 +67,11 @@
 .ad-funnel > span { position: relative; z-index: 1; }
 .ad-funnel i { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(200, 240, 75, 0.14); border-radius: 8px; }
 .ad-stack { margin: 6px 0 0; padding: 8px; border-radius: 8px; background: var(--bg); font-size: 10px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; overflow: auto; }
+
+/* Лента игр в профиле: карточки листаются вбок */
+.gm-strip { display: flex; gap: 8px; overflow-x: auto; margin: 0 -14px; padding: 2px 14px 4px; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.gm-strip::-webkit-scrollbar { display: none; }
+.gm-tile { flex: 0 0 148px; scroll-snap-align: start; display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: 14px; text-align: left; background: var(--surface-2, var(--bg)); border: 1px solid var(--line); color: var(--text); cursor: pointer; }
+.gm-tile b { font-size: 14px; }
+.gm-tile span { font-size: 12px; line-height: 1.35; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.btn-link { background: none; border: 0; padding: 4px 0; color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }

@@ -350,7 +350,6 @@ export function App() {
               onMyMistakes={(sourceId) => nav.push({ name: 'mymistakes', sourceId })}
               onGlossary={() => nav.push({ name: 'glossary' })}
               onDuels={() => nav.push({ name: 'duels' })}
-              onGames={() => nav.push({ name: 'games' })}
               onTournament={() => nav.push({ name: 'tournament' })}
             />
           )}
@@ -361,6 +360,7 @@ export function App() {
               onOpenAdmin={() => nav.push({ name: 'admin' })}
               onOpenRating={() => nav.push({ name: 'rating' })}
               onOpenReal={() => nav.push({ name: 'real' })}
+              onOpenGames={() => nav.push({ name: 'games' })}
               owner={{
                 showSplash: () => setSplash(true),
                 showOnboarding: () => {
