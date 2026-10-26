@@ -14,6 +14,7 @@ interface TgWebApp {
   setHeaderColor(color: string): void;
   setBackgroundColor(color: string): void;
   openLink(url: string): void;
+  openTelegramLink?(url: string): void;
   BackButton: { show(): void; hide(): void; onClick(cb: () => void): void; offClick(cb: () => void): void };
   HapticFeedback?: { selectionChanged(): void; notificationOccurred(type: 'success' | 'warning' | 'error'): void };
   showConfirm?(message: string, cb: (ok: boolean) => void): void;
@@ -73,6 +74,12 @@ export function getPlatform() {
 export function openExternal(url: string) {
   if (inTelegram && tg) tg.openLink(url);
   else window.open(url, '_blank', 'noopener');
+}
+
+// Ссылка t.me открывается внутри Telegram (бот или мини-приложение), а не во внешнем браузере.
+export function openTelegram(url: string) {
+  if (inTelegram && tg?.openTelegramLink) tg.openTelegramLink(url);
+  else openExternal(url);
 }
 
 export function haptic() {

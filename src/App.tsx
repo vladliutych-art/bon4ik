@@ -37,6 +37,7 @@ const Mistakes = named(() => import('./screens/Mistakes'), 'Mistakes');
 const Crashes = named(() => import('./screens/Crashes'), 'Crashes');
 const CrashScreen = named(() => import('./screens/Crashes'), 'CrashScreen');
 const Duels = named(() => import('./screens/Duel'), 'Duels');
+const Games = named(() => import('./screens/Games'), 'Games');
 const DuelScreen = named(() => import('./screens/Duel'), 'Duel');
 const Glossary = named(() => import('./screens/Glossary'), 'Glossary');
 const MyMistakes = named(() => import('./screens/MyMistakes'), 'MyMistakes');
@@ -68,6 +69,7 @@ export type Route =
   | { name: 'mymistakes'; sourceId: string }
   | { name: 'glossary' }
   | { name: 'duels' }
+  | { name: 'games' }
   | { name: 'duel'; id: string }
   | { name: 'admin' };
 
@@ -261,6 +263,7 @@ export function App() {
       {route.name === 'replay' && <Replay onBack={nav.back} />}
       {route.name === 'rating' && <Rating onBack={nav.back} />}
       {route.name === 'real' && <RealAccount onBack={nav.back} />}
+      {route.name === 'games' && <Games onBack={nav.back} />}
       {route.name === 'duels' && <Duels onBack={nav.back} onOpen={(id) => nav.push({ name: 'duel', id })} />}
       {route.name === 'duel' && <DuelScreen key={route.id} id={route.id} onBack={nav.back} />}
       {route.name === 'glossary' && <Glossary onBack={nav.back} onLesson={(lessonId) => nav.push({ name: 'lesson', lessonId })} />}
@@ -344,6 +347,7 @@ export function App() {
               onMyMistakes={(sourceId) => nav.push({ name: 'mymistakes', sourceId })}
               onGlossary={() => nav.push({ name: 'glossary' })}
               onDuels={() => nav.push({ name: 'duels' })}
+              onGames={() => nav.push({ name: 'games' })}
             />
           )}
           {tab === 'profile' && (
