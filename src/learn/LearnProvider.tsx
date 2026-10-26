@@ -41,9 +41,11 @@ interface State {
   daily: number; // день (по Минску), когда последнее задание дня выполнено
   // Разбор ошибок последней попытки: урок или экзамен → [когда, [вопрос, мой вариант в исходном порядке][]]
   mistakes: Record<string, [at: number, items: [qid: string, picked: number][]]>;
+  dailyCount: number; // сколько заданий дня выполнено всего
+  badges: Record<string, number>; // достижение → когда получено
 }
 
-const EMPTY: State = { academy: null, xp: 0, streak: { day: '', n: 0 }, lessons: {}, practice: {}, exams: {}, events: [], notes: {}, crashes: [], review: {}, daily: 0, mistakes: {} };
+const EMPTY: State = { academy: null, xp: 0, streak: { day: '', n: 0 }, lessons: {}, practice: {}, exams: {}, events: [], notes: {}, crashes: [], review: {}, daily: 0, mistakes: {}, dailyCount: 0, badges: {} };
 
 const KEYS = { main: 'learn_main', lessons: 'learn_lessons', events: 'learn_events', notes: 'journal', review: 'learn_review', mistakes: 'learn_mistakes' };
 
@@ -85,6 +87,7 @@ interface LearnContext {
   recordAnswers(results: { id: string; ok: boolean }[], source: 'learn' | 'review'): void;
   // Сохранить разбор ошибок попытки (урок 'm1-l1' или экзамен 'exam:m1'). Без ошибок — разбор удаляется.
   saveMistakes(sourceId: string, results: { id: string; ok: boolean; picked: string }[]): void;
+  unlockBadges(ids: string[]): void;
   moduleOpen(moduleId: string): boolean; // бонусные модули — только с полным доступом
   // Доступы (с учётом режима академии и владельца)
   lessonOpen(lessonId: string): boolean;
@@ -138,8 +141,8 @@ export function LearnProvider({ children }: { children: ReactNode }) {
     if (!ready) return;
     window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {
-      const { academy, xp, streak, practice, exams, crashes, daily } = state;
-      storageSet(KEYS.main, JSON.stringify({ academy, xp, streak, practice, exams, crashes, daily }));
+      const { academy, xp, streak, practice, exams, crashes, daily, dailyCount, badges } = state;
+      storageSet(KEYS.main, JSON.stringify({ academy, xp, streak, practice, exams, crashes, daily, dailyCount, badges }));
       storageSet(KEYS.lessons, JSON.stringify(state.lessons));
       storageSet(KEYS.events, JSON.stringify(state.events));
       storageSet(KEYS.notes, JSON.stringify(state.notes));
@@ -155,7 +158,7 @@ export function LearnProvider({ children }: { children: ReactNode }) {
     if (!ready) return;
     const day = dailyDay();
     if (state.daily === day || !practiceDone(dailyTask(day).check, dayStart(day), state.events)) return;
-    setState((s) => (s.daily === day ? s : { ...s, daily: day, xp: s.xp + DAILY_XP, streak: bumpStreak(s.streak) }));
+    setState((s) => (s.daily === day ? s : { ...s, daily: day, dailyCount: (s.dailyCount ?? 0) + 1, xp: s.xp + DAILY_XP, streak: bumpStreak(s.streak) }));
   }, [ready, state.events, state.daily]);
 
   const setAcademy = useCallback((on: boolean) => setState((s) => ({ ...s, academy: on })), []);
@@ -209,6 +212,16 @@ export function LearnProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const addXp = useCallback((n: number) => setState((s) => ({ ...s, xp: s.xp + n })), []);
+
+  const unlockBadges = useCallback((ids: string[]) => {
+    setState((s) => {
+      const fresh = ids.filter((id) => !s.badges?.[id]);
+      if (!fresh.length) return s;
+      const badges = { ...(s.badges ?? {}) };
+      for (const id of fresh) badges[id] = Date.now();
+      return { ...s, badges };
+    });
+  }, []);
 
   const saveMistakes = useCallback((sourceId: string, results: { id: string; ok: boolean; picked: string }[]) => {
     const items: [string, number][] = results
@@ -282,8 +295,8 @@ export function LearnProvider({ children }: { children: ReactNode }) {
     };
     const riskModule = COURSE.find((m) => m.unlocks === 'futures');
     const futuresOpen = !academyOn || !riskModule || !!state.exams[riskModule.id]?.passed;
-    return { academyOn, state, ready, setAcademy, startPractice, completeLesson, recordExam, setNote, markCrash, addXp, recordAnswers, saveMistakes, moduleOpen, lessonOpen, examOpen, retakeIn, futuresOpen };
-  }, [state, ready, academyOn, fullAccess, setAcademy, startPractice, completeLesson, recordExam, setNote, markCrash, addXp, recordAnswers, saveMistakes]);
+    return { academyOn, state, ready, setAcademy, startPractice, completeLesson, recordExam, setNote, markCrash, addXp, recordAnswers, saveMistakes, unlockBadges, moduleOpen, lessonOpen, examOpen, retakeIn, futuresOpen };
+  }, [state, ready, academyOn, fullAccess, setAcademy, startPractice, completeLesson, recordExam, setNote, markCrash, addXp, recordAnswers, saveMistakes, unlockBadges]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

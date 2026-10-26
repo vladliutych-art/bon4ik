@@ -29,6 +29,8 @@ export interface UserRow {
   referred_by: number | null;
   ref_bonus_at: string | null;
   xp_pending: number;
+  badges: number;
+  duel_wins: number;
 }
 
 export interface UidRequestRow {

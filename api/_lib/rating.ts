@@ -30,13 +30,13 @@ export interface Place {
 }
 
 const nameOf = (u: Pick<UserRow, 'first_name'>) => (u.first_name || 'Трейдер').slice(0, 24);
-const SELECT = 'tg_id,first_name,xp,pnl,week_no,week_xp0,week_pnl0,week_eq0,last_week_no,last_week_xp,last_week_ret,rating';
+const SELECT = 'tg_id,first_name,badges,xp,pnl,week_no,week_xp0,week_pnl0,week_eq0,last_week_no,last_week_xp,last_week_ret,rating';
 
 export async function leaderboard(meId: number) {
   const cur = weekNo();
   const rows = await db<UserRow[]>(`users?select=${SELECT}&rating=is.true&week_no=eq.${cur}`);
   const list = (pick: (u: UserRow) => number) => {
-    const all = rows.map((u) => ({ name: nameOf(u), value: pick(u), me: u.tg_id === meId })).sort((a, b) => b.value - a.value);
+    const all = rows.map((u) => ({ name: nameOf(u), value: pick(u), me: u.tg_id === meId, badges: u.badges ?? 0 })).sort((a, b) => b.value - a.value);
     const place = all.findIndex((x) => x.me);
     return { top: all.slice(0, 20), place: place >= 0 ? place + 1 : null, total: all.length };
   };

@@ -20,6 +20,7 @@ export interface Me {
   rating: boolean;
   xpPending: number;
   invite: { link: string; invited: number; learning: number; xp: number };
+  duelWins?: number;
 }
 
 export interface PriceAlert {
@@ -136,12 +137,13 @@ export function AccountProvider({ children }: { children: ReactNode }) {
           equity: eqRef.current ?? undefined,
           pnl: a && eqRef.current !== null ? eqRef.current - a.start : undefined,
           academy: state.academy,
+          badges: Object.keys(state.badges ?? {}).length,
           steps: { tour: tour === '1', trade: !!a && (a.history.length > 0 || a.positions.length > 0 || a.holdings.length > 0), lesson: lessons > 0, risk: !!state.exams.m3?.passed },
         }).catch(() => {}),
       );
     }, 5000);
     return () => window.clearTimeout(t);
-  }, [me, ready, state.xp, lessons, state.academy]);
+  }, [me, ready, state.xp, lessons, state.academy, state.badges]);
 
   // Уведомления о демо-сделках: копия позиций и ордеров уходит на сервер при каждом их изменении,
   // а раз в минуту, пока приложение открыто, — сигнал «я здесь» (тогда бот не дублирует всплывашки).

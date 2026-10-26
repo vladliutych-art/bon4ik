@@ -8,6 +8,7 @@ import { useLearn } from './learn/LearnProvider';
 import { onTrack } from './learn/track';
 import { TOOLS_TOUR, TOUR } from './tour/steps';
 import { ReviewSheet } from './components/ReviewSheet';
+import { BadgeWatcher } from './components/BadgeWatcher';
 import { useReview } from './review/ReviewProvider';
 import { Tour } from './tour/Tour';
 import { BottomNav, type Tab } from './components/BottomNav';
@@ -35,6 +36,9 @@ const UidScreen = named(() => import('./screens/UidScreen'), 'UidScreen');
 const Mistakes = named(() => import('./screens/Mistakes'), 'Mistakes');
 const Crashes = named(() => import('./screens/Crashes'), 'Crashes');
 const CrashScreen = named(() => import('./screens/Crashes'), 'CrashScreen');
+const Duels = named(() => import('./screens/Duel'), 'Duels');
+const DuelScreen = named(() => import('./screens/Duel'), 'Duel');
+const Glossary = named(() => import('./screens/Glossary'), 'Glossary');
 const MyMistakes = named(() => import('./screens/MyMistakes'), 'MyMistakes');
 const RealAccount = named(() => import('./screens/RealAccount'), 'RealAccount');
 const Rating = named(() => import('./screens/Rating'), 'Rating');
@@ -62,6 +66,9 @@ export type Route =
   | { name: 'rating' }
   | { name: 'real' }
   | { name: 'mymistakes'; sourceId: string }
+  | { name: 'glossary' }
+  | { name: 'duels' }
+  | { name: 'duel'; id: string }
   | { name: 'admin' };
 
 export interface Nav {
@@ -205,6 +212,14 @@ export function App() {
     if (!onAsset && tourStep !== null && kindRef.current === 'tools') endTour(false);
   }, [onAsset, tourStep, endTour]);
   useEffect(() => setErrorScreen(route ? (route.name === 'tabs' ? tab : route.name) : 'start'), [route, tab]);
+  // Открыли по ссылке «Принять вызов» (?duel=…) — сразу на дуэль, когда приложение готово.
+  const duelParam = useRef(new URLSearchParams(location.search).get('duel'));
+  useEffect(() => {
+    const id = duelParam.current;
+    if (!id || splash || route?.name !== 'tabs' || !/^[a-z0-9]{10}$/.test(id)) return;
+    duelParam.current = null;
+    nav.push({ name: 'duel', id });
+  }, [splash, route, nav]);
   const canGoBack = !!stack && stack.length > 1;
   useEffect(() => setBackButton(canGoBack ? nav.back : null), [canGoBack, nav.back]);
 
@@ -224,6 +239,7 @@ export function App() {
           {...(tourKind === 'tools' ? { label: 'Инструменты', skipText: 'Пропустить' } : {})}
         />
       )}
+      <BadgeWatcher paused={tourStep !== null || !!review.popup || route.name === 'onboarding'} />
       {review.popup && tourStep === null && route.name !== 'onboarding' && (
         <ReviewSheet
           item={review.popup}
@@ -245,6 +261,9 @@ export function App() {
       {route.name === 'replay' && <Replay onBack={nav.back} />}
       {route.name === 'rating' && <Rating onBack={nav.back} />}
       {route.name === 'real' && <RealAccount onBack={nav.back} />}
+      {route.name === 'duels' && <Duels onBack={nav.back} onOpen={(id) => nav.push({ name: 'duel', id })} />}
+      {route.name === 'duel' && <DuelScreen key={route.id} id={route.id} onBack={nav.back} />}
+      {route.name === 'glossary' && <Glossary onBack={nav.back} onLesson={(lessonId) => nav.push({ name: 'lesson', lessonId })} />}
       {route.name === 'mymistakes' && <MyMistakes sourceId={route.sourceId} onBack={nav.back} />}
       {route.name === 'asset' && (
         <Asset
@@ -323,6 +342,8 @@ export function App() {
               onReplay={() => nav.push({ name: 'replay' })}
               onRating={() => nav.push({ name: 'rating' })}
               onMyMistakes={(sourceId) => nav.push({ name: 'mymistakes', sourceId })}
+              onGlossary={() => nav.push({ name: 'glossary' })}
+              onDuels={() => nav.push({ name: 'duels' })}
             />
           )}
           {tab === 'profile' && (

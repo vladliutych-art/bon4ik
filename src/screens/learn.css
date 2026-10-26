@@ -217,3 +217,15 @@
 .rt-row.is-me { border-color: var(--accent); }
 .rt-place { width: 28px; text-align: center; font-weight: 700; }
 .rt-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Словарь */
+.gl-row { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 12px 14px; border-radius: 14px; text-align: left; background: var(--surface); border: 1px solid var(--line); color: var(--text); cursor: pointer; }
+.gl-row b { font-size: 15px; }
+.gl-row span { font-size: 13px; line-height: 1.45; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Достижения */
+.badge-icon { font-size: 44px; line-height: 1; margin-top: -8px; align-self: center; text-align: center; }
+.badge-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.badge-cell { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); text-align: center; font-size: 11px; line-height: 1.3; color: var(--text); cursor: pointer; }
+.badge-cell span { font-size: 28px; }
+.badge-cell.is-locked { opacity: 0.45; filter: grayscale(1); }

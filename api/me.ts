@@ -36,6 +36,7 @@ async function status(user: UserRow) {
     reminders: reminders.map((r) => r.event_id),
     alerts: alerts.map((a) => ({ ...a, price: Number(a.price) })),
     rating: user.rating,
+    duelWins: user.duel_wins ?? 0,
     xpPending: user.xp_pending ?? 0,
     invite: { ...invite, xp: REF_XP },
   };
@@ -53,7 +54,7 @@ export async function GET(req: Request): Promise<Response> {
 }
 
 type Body =
-  | { action: 'sync'; xp?: number; lessons?: number; equity?: number; pnl?: number; academy?: boolean | null; steps?: Record<string, boolean> }
+  | { action: 'sync'; xp?: number; lessons?: number; equity?: number; pnl?: number; academy?: boolean | null; badges?: number; steps?: Record<string, boolean> }
   | { action: 'rating' }
   | { action: 'claim'; n?: number }
   | { action: 'uid'; uid?: string }
@@ -94,6 +95,7 @@ export async function POST(req: Request): Promise<Response> {
             lessons,
             equity,
             pnl,
+            badges: num(body.badges, 100) ?? user.badges ?? 0,
             academy: typeof body.academy === 'boolean' ? body.academy : user.academy,
             milestones: mergeSteps(user.milestones, body.steps),
           },

@@ -26,6 +26,8 @@ interface Props {
   onReplay(): void;
   onRating(): void;
   onMyMistakes(sourceId: string): void;
+  onGlossary(): void;
+  onDuels(): void;
 }
 
 type Next =
@@ -78,6 +80,8 @@ export function Learn(p: Props) {
           : 'Тренируйтесь на демо и в тренажёрах';
 
   const tools: { icon: IconName; title: string; sub: string; tone: string; on(): void }[] = [
+    { icon: 'star', title: 'Дуэль', sub: 'Вызови друга', tone: 'ln-tool--crash', on: p.onDuels },
+    { icon: 'search', title: 'Словарь трейдера', sub: 'Термины простым языком', tone: '', on: p.onGlossary },
     { icon: 'star', title: 'Рейтинг недели', sub: 'Опыт и доходность', tone: 'ln-tool--money', on: p.onRating },
     { icon: 'markets', title: 'Реплей рынка', sub: 'Торговля на прошлом', tone: 'ln-tool--next', on: p.onReplay },
     { icon: 'markets', title: 'Калькулятор позиции', sub: 'Объём под риск', tone: '', on: p.onCalculator },

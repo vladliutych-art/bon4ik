@@ -72,3 +72,7 @@
 .qz-review-a.is-good { background: rgba(45, 190, 140, 0.1); color: #a6e9cf; }
 .qz-review-a.is-good span { color: var(--up); }
 .qz-review-why { margin: 0; font-size: 13px; line-height: 1.5; color: #c9ced6; }
+
+/* Термины словаря в тексте урока */
+.cv-term { all: unset; cursor: pointer; color: inherit; text-decoration: underline dotted rgba(200, 240, 75, 0.7); text-underline-offset: 3px; }
+.cv-term:focus-visible { outline: 2px solid var(--accent); border-radius: 3px; }

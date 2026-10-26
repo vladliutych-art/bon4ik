@@ -10,6 +10,7 @@ interface Place {
   name: string;
   value: number;
   me: boolean;
+  badges?: number;
 }
 interface Board {
   top: Place[];
@@ -59,6 +60,7 @@ export function Rating({ onBack }: { onBack(): void }) {
             <span className="rt-name">
               {p.name}
               {p.me ? ' (ты)' : ''}
+              {!!p.badges && <small className="muted"> · 🏅{p.badges}</small>}
             </span>
             <span className={`num ${tab === 'ret' ? (p.value >= 0 ? 'up' : 'down') : ''}`}>{fmt(p.value)}</span>
           </div>

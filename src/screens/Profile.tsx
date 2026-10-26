@@ -1,3 +1,6 @@
+import { BADGES } from '../learn/achievements';
+import { useLearn } from '../learn/LearnProvider';
+import '../screens/learn.css';
 import { useState } from 'react';
 import { isOwner, useFullAccess } from '../access';
 import { useAccount } from '../account/AccountProvider';
@@ -57,6 +60,8 @@ export function Profile({ onOpenGuide, onOpenUid, onOpenAdmin, onOpenRating, onO
         </div>
 
         <DemoAccount />
+
+        <Achievements />
 
         {isOwner && <OwnerPanel actions={owner} onOpenAdmin={onOpenAdmin} />}
 
@@ -156,6 +161,37 @@ function DemoAccount() {
         <Portfolio view={view} />
       </section>
     </>
+  );
+}
+
+// Витрина достижений: полученные с датой, остальные — серые с подсказкой, как получить.
+function Achievements() {
+  const { state } = useLearn();
+  const [open, setOpen] = useState<string | null>(null);
+  const have = state.badges ?? {};
+  const got = BADGES.filter((b) => have[b.id]).length;
+  const sel = open ? BADGES.find((b) => b.id === open) : null;
+  return (
+    <section className="card pf-section" aria-label="Достижения">
+      <h2 className="pf-h">
+        🏅 Достижения · {got} из {BADGES.length}
+      </h2>
+      <div className="badge-grid">
+        {[...BADGES].sort((a, b) => Number(!!have[b.id]) - Number(!!have[a.id])).map((b) => (
+          <button key={b.id} className={`badge-cell ${have[b.id] ? '' : 'is-locked'}`} onClick={() => setOpen(open === b.id ? null : b.id)} aria-label={b.title}>
+            <span aria-hidden="true">{b.icon}</span>
+            {b.title}
+          </button>
+        ))}
+      </div>
+      {sel && (
+        <div className="note" style={{ background: 'var(--bg)', color: 'var(--text)' }}>
+          <span>
+            <b>{sel.title}</b> — {have[sel.id] ? `получено ${new Date(have[sel.id]).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}` : `как получить: ${sel.how.toLowerCase()}`}
+          </span>
+        </div>
+      )}
+    </section>
   );
 }
 

@@ -209,10 +209,11 @@ function Session({ setup, candles, onBack, onAgain }: { setup: Setup; candles: K
 
   const finish = () => {
     setPlaying(false);
-    setAcc(closeAll(acc, candles[idx].close, candles[idx].time));
+    const closed = closeAll(acc, candles[idx].close, candles[idx].time);
+    setAcc(closed);
     setFinished(true);
     addXp(XP);
-    track({ k: 'replay' });
+    track({ k: 'replay', ret: (equity(closed, {}) / START - 1) * 100 });
   };
 
   const eq = equity(acc, { [key]: price });

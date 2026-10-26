@@ -5,7 +5,7 @@ import { sendTo } from './_lib/send.js';
 import { fallback, greeting } from './_lib/texts.js';
 import { decideUid } from './_lib/uid.js';
 import { REF_XP, refFrom } from './_lib/invites.js';
-import { bot, OWNER_ID, openAppButton, type TgUser } from './_lib/tg.js';
+import { APP_URL, bot, OWNER_ID, openAppButton, type TgUser } from './_lib/tg.js';
 
 interface Update {
   message?: { chat: { id: number; type: string }; from?: TgUser; text?: string };
@@ -38,7 +38,10 @@ async function handle(u: Update) {
   if (m?.from && m.chat.type === 'private') {
     const from = m.from;
     // Пришёл по ссылке друга и раньше в BON4IK не был — запоминаем, кто пригласил.
-    const ref = refFrom(m.text ?? '', from.id);
+    const duel = /^\/start\s+duel_([a-z0-9]{10})$/.exec((m.text ?? '').trim());
+    // Ссылка на дуэль тоже приглашение: новый человек засчитывается создателю дуэли.
+    const duelCreator = duel ? (await db<{ creator: number }[]>(`duels?select=creator&id=eq.${duel[1]}`))[0]?.creator : undefined;
+    const ref = refFrom(m.text ?? '', from.id) ?? (duelCreator && duelCreator !== from.id ? duelCreator : null);
     const isNew = ref ? !(await db<{ tg_id: number }[]>(`users?select=tg_id&tg_id=eq.${from.id}`)).length : false;
     const inviterExists = ref && isNew ? (await db<{ tg_id: number }[]>(`users?select=tg_id&tg_id=eq.${ref}`)).length > 0 : false;
     await upsertUser({
@@ -50,6 +53,16 @@ async function handle(u: Update) {
       ...(inviterExists ? { referred_by: ref } : {}),
     });
     const isStart = (m.text ?? '').startsWith('/start');
+    if (duel) {
+      await sendTo(
+        from.id,
+        `⚔️ <b>Тебя вызвали на дуэль!</b>
+
+10 настоящих графиков из истории Bybit: решай — лонг, шорт или пропуск. У кого больше итог в R, тот победил.`,
+        { inline_keyboard: [[{ text: 'Принять вызов', web_app: { url: `${APP_URL()}/?duel=${duel[1]}` } }]] },
+      );
+      return;
+    }
     const invited = inviterExists ? `
 
 🤝 Тебя пригласил друг: пройди первый урок — и вы оба получите +${REF_XP} XP.` : '';
