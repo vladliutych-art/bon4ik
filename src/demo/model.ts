@@ -1,3 +1,4 @@
+import type { Tally } from './tally';
 // Демо-счёт: типы, комиссии и формулы. Чистые данные, без React.
 
 import type { Market } from '../bybit/hooks';
@@ -90,6 +91,7 @@ export interface Account {
   orders: Order[];
   history: HistoryItem[];
   syncedAt: number; // до какого момента проверены лимитки, стопы и ликвидации
+  tally?: Tally; // итоги всех закрытых сделок для «Готов к реалу»
 }
 
 export const categoryOf = (market: Market): Category => (market === 'fut' ? 'linear' : 'spot');

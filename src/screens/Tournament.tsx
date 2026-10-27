@@ -4,6 +4,7 @@ import { useAccount } from '../account/AccountProvider';
 import type { Kline } from '../bybit/rest';
 import { TopBar } from '../components/TopBar';
 import type { Dir } from '../learn/sim';
+import { ShareButton } from '../components/ShareCard';
 import { fmtR, StepPlay, type Step } from './Duel';
 import './learn.css';
 import './profile.css';
@@ -86,9 +87,12 @@ export function Tournament({ onBack }: { onBack(): void }) {
                 Награды: 🥇 +{t.prizes[0]} XP · 🥈 +{t.prizes[1]} XP · 🥉 +{t.prizes[2]} XP и значок «Чемпион недели». Нужно хотя бы {t.minPlayers} участника.
               </small>
               {t.finished ? (
-                <b>
-                  Твой итог: {fmtR(t.myR)} · место {t.place} из {t.total}
-                </b>
+                <>
+                  <b>
+                    Твой итог: {fmtR(t.myR)} · место {t.place} из {t.total}
+                  </b>
+                  <ShareButton card={{ kind: 'tourney' }} label="📤 Поделиться результатом" />
+                </>
               ) : (
                 <button className="btn btn-accent btn-block" style={{ height: 48 }} onClick={() => setPlaying(true)}>
                   {t.myN > 0 ? `Продолжить: график ${t.myN + 1} из ${t.count}` : '🏆 Играть турнир'}

@@ -75,3 +75,15 @@
 .gm-tile b { font-size: 14px; }
 .gm-tile span { font-size: 12px; line-height: 1.35; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .btn-link { background: none; border: 0; padding: 4px 0; color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+
+/* Чек-лист «Готов к реальному счёту» */
+.rd-bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.rd-bar span { display: block; height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.3s; }
+.rd-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.rd-list li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
+.rd-list li > span { width: 20px; flex: none; text-align: center; color: var(--muted); font-weight: 700; }
+.rd-list li.rd-done > span { color: var(--up); }
+.rd-list small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.rd-plan { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.rd-plan b { display: block; }
+.rd-plan span { color: var(--muted); line-height: 1.45; }

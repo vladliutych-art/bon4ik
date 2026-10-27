@@ -16,6 +16,7 @@ export interface BadgeCtx {
   invitedLearning: number;
   duelWins: number;
   champCount: number;
+  ready: boolean;
 }
 
 export interface Badge {
@@ -62,6 +63,7 @@ export const BADGES: Badge[] = [
   { id: 'crashes-3', icon: '📉', title: 'Историк', how: 'Изучи три разбора обвалов', check: (c) => c.crashes >= 3 },
   { id: 'replay-plus', icon: '⏪', title: 'Машина времени', how: 'Заверши реплей рынка в плюс', check: (c) => c.events.some((e) => e.k === 'replay' && (e.ret ?? 0) > 0) },
   { id: 'duel-win', icon: '⚔️', title: 'Победа в дуэли', how: 'Выиграй дуэль в «Что было дальше?»', check: (c) => c.duelWins > 0 },
+  { id: 'ready', icon: '🚀', title: 'Готов к реалу', how: 'Выполни все пункты чек-листа «Путь к реальному счёту»', check: (c) => c.ready },
   { id: 'champion', icon: '🏆', title: 'Чемпион недели', how: 'Займи место в тройке турнира недели', check: (c) => c.champCount > 0 },
   { id: 'friend', icon: '🤝', title: 'Привёл друга', how: 'Друг пришёл по твоей ссылке и прошёл первый урок', check: (c) => c.invitedLearning > 0 },
   { id: 'partner', icon: '⭐', title: 'Партнёр BON4IK', how: 'Подтверди UID Bybit, зарегистрированный по ссылке', check: (c) => c.partner },

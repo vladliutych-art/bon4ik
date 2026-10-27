@@ -38,6 +38,7 @@ const Crashes = named(() => import('./screens/Crashes'), 'Crashes');
 const CrashScreen = named(() => import('./screens/Crashes'), 'CrashScreen');
 const Duels = named(() => import('./screens/Duel'), 'Duels');
 const Tournament = named(() => import('./screens/Tournament'), 'Tournament');
+const WeekShare = named(() => import('./screens/WeekShare'), 'WeekShare');
 const Games = named(() => import('./screens/Games'), 'Games');
 const DuelScreen = named(() => import('./screens/Duel'), 'Duel');
 const Glossary = named(() => import('./screens/Glossary'), 'Glossary');
@@ -71,6 +72,7 @@ export type Route =
   | { name: 'glossary' }
   | { name: 'duels' }
   | { name: 'games' }
+  | { name: 'weekshare' }
   | { name: 'tournament' }
   | { name: 'duel'; id: string }
   | { name: 'admin' };
@@ -224,6 +226,13 @@ export function App() {
     duelParam.current = null;
     nav.push({ name: 'duel', id });
   }, [splash, route, nav]);
+  // Кнопка «Поделиться неделей» в воскресном сообщении бота (?share=week).
+  const shareParam = useRef(new URLSearchParams(location.search).get('share'));
+  useEffect(() => {
+    if (shareParam.current !== 'week' || splash || route?.name !== 'tabs') return;
+    shareParam.current = null;
+    nav.push({ name: 'weekshare' });
+  }, [splash, route, nav]);
   const canGoBack = !!stack && stack.length > 1;
   useEffect(() => setBackButton(canGoBack ? nav.back : null), [canGoBack, nav.back]);
 
@@ -266,6 +275,7 @@ export function App() {
       {route.name === 'rating' && <Rating onBack={nav.back} />}
       {route.name === 'real' && <RealAccount onBack={nav.back} />}
       {route.name === 'tournament' && <Tournament onBack={nav.back} />}
+      {route.name === 'weekshare' && <WeekShare onBack={nav.back} />}
       {route.name === 'games' && <Games onBack={nav.back} />}
       {route.name === 'duels' && <Duels onBack={nav.back} onOpen={(id) => nav.push({ name: 'duel', id })} />}
       {route.name === 'duel' && <DuelScreen key={route.id} id={route.id} onBack={nav.back} />}

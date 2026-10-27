@@ -15,6 +15,8 @@ interface TgWebApp {
   setBackgroundColor(color: string): void;
   openLink(url: string): void;
   openTelegramLink?(url: string): void;
+  shareToStory?(mediaUrl: string, params?: { text?: string; widget_link?: { url: string; name?: string } }): void;
+  shareMessage?(id: string, cb?: (sent: boolean) => void): void;
   BackButton: { show(): void; hide(): void; onClick(cb: () => void): void; offClick(cb: () => void): void };
   HapticFeedback?: { selectionChanged(): void; notificationOccurred(type: 'success' | 'warning' | 'error'): void };
   showConfirm?(message: string, cb: (ok: boolean) => void): void;
@@ -80,6 +82,18 @@ export function openExternal(url: string) {
 export function openTelegram(url: string) {
   if (inTelegram && tg?.openTelegramLink) tg.openTelegramLink(url);
   else openExternal(url);
+}
+
+// Истории — с Bot API 7.8, готовые сообщения — с 8.0. На старых клиентах кнопок просто не будет.
+export const canShareStory = () => inTelegram && !!tg?.shareToStory && tg.isVersionAtLeast('7.8');
+export const canShareMessage = () => inTelegram && !!tg?.shareMessage && tg.isVersionAtLeast('8.0');
+
+export function shareStory(mediaUrl: string, text: string, link: string) {
+  tg?.shareToStory?.(mediaUrl, { text: text.slice(0, 200), widget_link: { url: link, name: 'BON4IK' } });
+}
+
+export function sharePrepared(id: string): Promise<boolean> {
+  return new Promise((resolve) => (tg?.shareMessage ? tg.shareMessage(id, (sent) => resolve(sent)) : resolve(false)));
 }
 
 export function haptic() {

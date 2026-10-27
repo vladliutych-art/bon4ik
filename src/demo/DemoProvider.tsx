@@ -4,6 +4,7 @@ import { fetchKlines, fetchTickers, type Category } from '../bybit/rest';
 import { fitCount, hapticNotify, storageGet, storageSet } from '../telegram';
 import { processTicks, watchedKeys, type DemoEvent, type Result, type Tick } from './engine';
 import { newAccount, priceKey, type Account, type Prices } from './model';
+import { emptyTally, withTally } from './tally';
 import './toasts.css';
 
 interface DemoContext {
@@ -35,7 +36,7 @@ const KEYS = { main: 'demo_main', pos: 'demo_pos', ord: 'demo_ord', hist: ['demo
 const compact = (_k: string, v: unknown) => (typeof v === 'number' ? Number(v.toPrecision(12)) : v);
 
 function save(acc: Account) {
-  storageSet(KEYS.main, JSON.stringify({ start: acc.start, balance: acc.balance, holdings: acc.holdings, syncedAt: acc.syncedAt }, compact));
+  storageSet(KEYS.main, JSON.stringify({ start: acc.start, balance: acc.balance, holdings: acc.holdings, syncedAt: acc.syncedAt, tally: acc.tally }, compact));
   storageSet(KEYS.pos, JSON.stringify({ positions: acc.positions }, compact));
   storageSet(KEYS.ord, JSON.stringify({ orders: acc.orders }, compact));
   // Свежие сделки — в первый ключ, сколько влезет, остальные — в следующие; что не влезло, отбрасываем.
@@ -63,6 +64,7 @@ async function load(): Promise<Account> {
         positions: p.positions || [],
         orders: o.orders || [],
         history: hist.flatMap((h) => (h ? JSON.parse(h) : [])),
+        tally: m.tally,
       };
     }
   } catch {
@@ -124,7 +126,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     for (const s of stamped) window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== s.id)), 4000);
   }, []);
 
-  const commit = useCallback((next: Account) => {
+  const commit = useCallback((raw: Account) => {
+    const next = withTally(accRef.current, raw);
     accRef.current = next;
     setAcc(next);
     lastSave.current = Date.now();
@@ -157,7 +160,9 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!loaded.current) {
       loaded.current = true;
-      load().then((a) => {
+      load().then((loadedAcc) => {
+        // Старые счета без итогов: заполняем по той истории, что сохранилась.
+        const a = withTally(null, loadedAcc);
         accRef.current = a;
         setAcc(a);
         runCatchUp();
@@ -229,7 +234,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     [commit, notify],
   );
 
-  const reset = useCallback(() => commit(newAccount(startBalance())), [commit]);
+  const reset = useCallback(() => commit({ ...newAccount(startBalance()), tally: emptyTally() }), [commit]);
 
   return (
     <Ctx.Provider value={{ acc, prices, act, reset }}>

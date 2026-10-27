@@ -3,6 +3,7 @@ import type { HistoryItem } from '../demo/model';
 import { fmtNum } from '../format';
 import { gradeTrade } from '../review/grade';
 import { useReview } from '../review/ReviewProvider';
+import { ShareButton } from './ShareCard';
 import '../analysis/analysis.css';
 import '../review/review.css';
 
@@ -46,6 +47,7 @@ export function ReviewSheet({ item, onClose, onJournal }: { item: HistoryItem; o
           <img src={bonchik} alt="" width={44} height={44} />
           <p>{r.tip}</p>
         </div>
+        {r.grade === 'A' && <ShareButton card={{ kind: 'grade', sym: item.base, side: item.side ?? 'spot', g: 'A' }} label="📤 Поделиться сделкой на A" />}
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="btn btn-accent" style={{ flex: 1, height: 44 }} onClick={onClose}>
             Понятно

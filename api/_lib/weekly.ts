@@ -3,7 +3,7 @@ import { decrypt, signed } from './bybit.js';
 import { db, type UserRow, type WeekStats } from './db.js';
 import { weekNo } from './rating.js';
 import { sendTo } from './send.js';
-import { openAppButton } from './tg.js';
+import { APP_URL, openAppButton } from './tg.js';
 
 interface Real {
   trades: number;
@@ -90,7 +90,11 @@ export async function sendWeekly(now = Date.now()) {
       prefer: 'return=representation',
     });
     if (!marked) continue;
-    if (await sendTo(u.tg_id, weeklyText(demo, real), openAppButton('Открыть журнал'))) sent++;
+    // Поделиться можно только демо-неделей: карточка строится по истории сделок в приложении.
+    const markup = demo
+      ? { inline_keyboard: [[{ text: '📤 Поделиться неделей', web_app: { url: `${APP_URL()}/?share=week` } }], [{ text: 'Открыть журнал', web_app: { url: APP_URL() } }]] }
+      : openAppButton('Открыть журнал');
+    if (await sendTo(u.tg_id, weeklyText(demo, real), markup)) sent++;
     await new Promise((r) => setTimeout(r, 40));
   }
   return { week, users: users.length, sent, skipped };

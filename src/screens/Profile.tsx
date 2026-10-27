@@ -11,6 +11,7 @@ import { equity } from '../demo/model';
 import { fmtNum, fmtPct } from '../format';
 import { confirmDialog, getPlatform, getUserId, getUserName, hapticNotify, openExternal } from '../telegram';
 import { GamesStrip } from './Games';
+import { ReadyCard } from '../components/ReadyCard';
 import { PARTNER_PERKS } from './UidScreen';
 import '../analysis/analysis.css';
 import './profile.css';
@@ -64,6 +65,8 @@ export function Profile({ onOpenGuide, onOpenUid, onOpenAdmin, onOpenRating, onO
         <GamesStrip onAll={onOpenGames} />
 
         <DemoAccount />
+
+        <ReadyCard compact onOpen={onOpenReal} />
 
         <Achievements />
 

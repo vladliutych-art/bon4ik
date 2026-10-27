@@ -9,6 +9,8 @@ import '../review/review.css';
 import '../analysis/analysis.css';
 import './profile.css';
 import './real.css';
+import { ReadyCard, useReadiness } from '../components/ReadyCard';
+import { planWeek, REAL_PLAN } from '../learn/readiness';
 
 interface Info {
   connected: boolean;
@@ -82,6 +84,8 @@ export function RealAccount({ onBack }: { onBack(): void }) {
 }
 
 function Connect({ onDone }: { onDone(i: Info): void }) {
+  const ready = useReadiness();
+  const [anyway, setAnyway] = useState(false);
   const [accept, setAccept] = useState(false);
   const [key, setKey] = useState('');
   const [secret, setSecret] = useState('');
@@ -104,8 +108,26 @@ function Connect({ onDone }: { onDone(i: Info): void }) {
     setBusy(false);
   };
 
+  if (ready && !ready.ready && !anyway)
+    return (
+      <>
+        <ReadyCard />
+        <section className="card pf-section real-risk">
+          <h2 className="pf-h">⚠️ Демо ещё не пройдено</h2>
+          <p className="pf-p" style={{ margin: 0 }}>
+            Большинство новичков теряют деньги в первые недели на реальном счёте: страх и жадность ломают решения, которые на демо давались легко. Сначала выполните чек-лист — это займёт
+            пару недель практики.
+          </p>
+          <button className="btn btn-block" style={{ height: 44 }} onClick={() => setAnyway(true)}>
+            Всё равно подключить
+          </button>
+        </section>
+      </>
+    );
+
   return (
     <>
+      {ready?.ready && <ReadyCard />}
       <section className="card pf-section real-risk" aria-label="Риски">
         <h2 className="pf-h">⚠️ Прочитайте перед подключением</h2>
         <ul className="pf-perks">
@@ -356,8 +378,17 @@ function Connected({ info, onReload, onDisconnected }: { info: Info; onReload():
     onDisconnected();
   };
 
+  const week = planWeek(info.since);
+  const step = REAL_PLAN[week - 1];
   return (
     <>
+      <section className="card pf-section" aria-label="План первых недель">
+        <small className="muted">План первых недель · неделя {week} из 4</small>
+        <b>{step.title}</b>
+        <span className="pf-p" style={{ margin: 0 }}>
+          {step.text}
+        </span>
+      </section>
       <section className="card pf-section">
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
           <b>Ключ …{info.last4}</b>
