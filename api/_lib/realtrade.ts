@@ -1,7 +1,10 @@
 // Реальные ордера: расчёт объёма по правилам инструмента Bybit и проверка лимитов на сервере.
 // Лимиты нельзя обойти из приложения: сервер пересчитывает и проверяет всё сам перед каждым ордером.
 import { dailyDay } from '../../src/learn/daily.js';
-import { BybitError, signed, type Creds } from './bybit.js';
+import { baseOf, BybitError, signed, type Creds, type Net } from './bybit.js';
+
+// У демо-торговли цены и инструменты основной сети; свои — только у тестовой сети.
+const marketNet = (net?: Net): Net => (net === 'test' ? 'test' : 'main');
 import { db } from './db.js';
 
 export const DEFAULT_LIMITS = { lev: 10, pct: 20, dailyLoss: 5 };
@@ -55,10 +58,17 @@ interface Instrument {
   status: string;
 }
 
-async function pub<T>(path: string): Promise<T> {
-  const j = (await (await fetch(`https://api.bybit.com${path}`)).json()) as { retCode: number; retMsg: string; result: T };
+// Публичные данные — из той же сети, что и ключ: у тестовой сети свои цены и инструменты.
+async function pub<T>(path: string, net?: Net): Promise<T> {
+  const j = (await (await fetch(`${baseOf(marketNet(net))}${path}`)).json()) as { retCode: number; retMsg: string; result: T };
   if (j.retCode !== 0) throw new BybitError(j.retMsg, j.retCode);
   return j.result;
+}
+
+// Текущая цена в сети ключа — для экрана ордера на тестовой сети, где цены свои.
+export async function lastPrice(net: Net | undefined, category: 'spot' | 'linear', symbol: string) {
+  const t = await pub<{ list: { lastPrice: string }[] }>(`/v5/market/tickers?category=${category}&symbol=${symbol}`, net);
+  return Number(t.list[0]?.lastPrice) || 0;
 }
 
 const decimals = (step: string) => (step.includes('.') ? step.split('.')[1].replace(/0+$/, '').length : 0);
@@ -74,30 +84,36 @@ const roundTo = (v: number, step: string) => {
 
 const FEE = { spot: 0.001, linear: 0.00055 };
 
-export async function planOrder(c: Creds, row: { limits: Partial<Limits>; day_no: number | null; day_eq0: number | null }, r: OrderReq): Promise<OrderPlan & { tick: string }> {
-  const limits = effectiveLimits(row.limits);
-  const problems: string[] = [];
+type Wallet = { list: { totalEquity: string; totalAvailableBalance: string; coin: { coin: string; walletBalance: string }[] }[] };
+
+// Всё, что нужно от биржи для расчёта: правила инструмента, текущая цена и кошелёк пользователя — одновременно.
+async function loadMarket(c: Creds, r: OrderReq) {
   const [info, tick, wallet] = await Promise.all([
-    pub<{ list: Instrument[] }>(`/v5/market/instruments-info?category=${r.category}&symbol=${r.symbol}`),
-    pub<{ list: { lastPrice: string }[] }>(`/v5/market/tickers?category=${r.category}&symbol=${r.symbol}`),
-    signed<{ list: { totalEquity: string; totalAvailableBalance: string; coin: { coin: string; walletBalance: string }[] }[] }>(c, 'GET', '/v5/account/wallet-balance', {
-      accountType: 'UNIFIED',
-    }),
+    pub<{ list: Instrument[] }>(`/v5/market/instruments-info?category=${r.category}&symbol=${r.symbol}`, c.net),
+    pub<{ list: { lastPrice: string }[] }>(`/v5/market/tickers?category=${r.category}&symbol=${r.symbol}`, c.net),
+    signed<Wallet>(c, 'GET', '/v5/account/wallet-balance', { accountType: 'UNIFIED' }),
   ]);
   const ins = info.list[0];
+  // Код -2 — наш: api/real.ts показывает его текст человеку как есть.
   if (!ins || ins.status !== 'Trading') throw new BybitError('Инструмент сейчас не торгуется', -2);
-  const last = Number(tick.list[0]?.lastPrice);
-  const price = r.type === 'Limit' ? Number(r.price) : last;
-  if (!(price > 0)) problems.push('Укажите цену');
-  const equity = Number(wallet.list[0]?.totalEquity) || 0;
-  const available = Number(wallet.list[0]?.totalAvailableBalance) || 0;
+  const w = wallet.list[0];
+  return {
+    ins,
+    last: Number(tick.list[0]?.lastPrice),
+    equity: Number(w?.totalEquity) || 0,
+    available: Number(w?.totalAvailableBalance) || 0,
+    coinBalance: (coin: string) => Number(w?.coin.find((x) => x.coin === coin)?.walletBalance ?? 0),
+  };
+}
 
-  // Дневной лимит убытка: от стоимости счёта в начале дня.
-  const day = dailyDay();
-  const eq0 = row.day_no === day && row.day_eq0 ? Number(row.day_eq0) : equity;
-  const dayLeft = eq0 * (limits.dailyLoss / 100) - Math.max(0, eq0 - equity);
-  if (dayLeft <= 0) problems.push(`Дневной лимит убытка ${limits.dailyLoss}% исчерпан — торговля откроется завтра в 00:00 по Минску`);
+// Дневной лимит убытка: от стоимости счёта в начале дня. Если сегодня ещё не торговали — начало дня сейчас.
+function dayLossLeft(row: { day_no: number | null; day_eq0: number | null }, equity: number, limits: Limits) {
+  const eq0 = row.day_no === dailyDay() && row.day_eq0 ? Number(row.day_eq0) : equity;
+  return eq0 * (limits.dailyLoss / 100) - Math.max(0, eq0 - equity);
+}
 
+// Размер сделки: плечо в пределах лимита и инструмента, доля счёта и свободные деньги.
+function checkSize(r: OrderReq, ins: Instrument, limits: Limits, equity: number, available: number, problems: string[]) {
   const fut = r.category === 'linear';
   const lev = fut ? Math.round(r.lev ?? 1) : 1;
   const maxLev = Math.min(limits.lev, Number(ins.leverageFilter?.maxLeverage ?? limits.lev));
@@ -110,45 +126,75 @@ export async function planOrder(c: Creds, row: { limits: Partial<Limits>; day_no
   const maxSpend = (equity * limits.pct) / 100;
   // Продажа монет на споте не увеличивает риск — лимит доли для неё не нужен.
   const opening = fut || r.side === 'Buy';
+  // 1e-9 — запас на погрешность float: ровно 20% счёта должно проходить.
   if (opening && margin > maxSpend + 1e-9) problems.push(`На одну сделку — не больше ${limits.pct}% счёта (${maxSpend.toFixed(2)} USDT)`);
   if (opening && margin > available + 1e-9) problems.push(`Недостаточно свободных средств: доступно ${available.toFixed(2)} USDT`);
+  return { lev, usdt, margin, notional };
+}
 
-  // Стоп: на фьючерсах обязателен и должен стоять с правильной стороны.
+// Стоп и тейк: на фьючерсах стоп обязателен, и оба должны стоять с правильной стороны от цены входа.
+function checkStops(r: OrderReq, price: number, problems: string[]) {
+  const fut = r.category === 'linear';
   const long = r.side === 'Buy';
   if (fut && !(r.sl && r.sl > 0)) problems.push('Поставьте стоп-лосс — без него сделка не откроется');
   if (r.sl && price > 0 && (long ? r.sl >= price : r.sl <= price)) problems.push(long ? 'Стоп для покупки должен быть ниже цены входа' : 'Стоп для шорта должен быть выше цены входа');
   if (r.tp && price > 0 && (long ? r.tp <= price : r.tp >= price)) problems.push(long ? 'Тейк для покупки должен быть выше цены входа' : 'Тейк для шорта должен быть ниже цены входа');
   if (!fut && r.type === 'Market' && (r.sl || r.tp)) problems.push('На споте стоп и тейк ставятся только к лимитному ордеру — выберите «Лимитный»');
+}
 
-  // Объём по шагу инструмента.
+// Объём в том виде, как его примет Bybit: по шагу инструмента и вниз — чтобы не выйти за сумму.
+function orderQty(r: OrderReq, lot: Instrument['lotSizeFilter'], price: number, last: number, usdt: number, notional: number) {
+  if (r.category === 'linear') {
+    // Лимитная продажа ниже рынка исполнится сразу по рынку — объём считаем от большей цены,
+    // иначе позиция выйдет больше лимита доли счёта.
+    const sizePx = r.side === 'Sell' && r.type === 'Limit' ? Math.max(price, last) : price;
+    return { qty: floorTo(notional / sizePx, lot.qtyStep ?? '0.001'), qtyIsQuote: false };
+  }
+  // Спот-покупка по рынку: Bybit принимает сумму в USDT, количество монет посчитает сам.
+  if (r.side === 'Buy' && r.type === 'Market') return { qty: usdt.toFixed(2), qtyIsQuote: true };
+  return { qty: floorTo(usdt / price, lot.basePrecision ?? lot.qtyStep ?? '0.000001'), qtyIsQuote: false };
+}
+
+// Минимумы биржи и, для продажи на споте, сколько монет реально есть.
+function checkQty(r: OrderReq, ins: Instrument, q: { qty: string; qtyIsQuote: boolean }, notional: number, have: number, problems: string[]) {
   const lot = ins.lotSizeFilter;
-  // Лимитная продажа ниже рынка исполнится сразу по рынку — объём считаем от большей цены,
-  // иначе позиция выйдет больше лимита доли счёта.
-  const sizePx = r.side === 'Sell' && r.type === 'Limit' ? Math.max(price, last) : price;
-  let qty = '0';
-  let qtyIsQuote = false;
-  if (fut) qty = floorTo(notional / sizePx, lot.qtyStep ?? '0.001');
-  else if (r.side === 'Buy' && r.type === 'Market') {
-    qty = usdt.toFixed(2); // спот-покупка по рынку: сумма в USDT
-    qtyIsQuote = true;
-  } else qty = floorTo(usdt / price, lot.basePrecision ?? lot.qtyStep ?? '0.000001');
-  if (!qtyIsQuote && Number(qty) < Number(lot.minOrderQty)) problems.push(`Слишком маленький объём: минимум ${lot.minOrderQty} ${ins.baseCoin}`);
+  if (!q.qtyIsQuote && Number(q.qty) < Number(lot.minOrderQty)) problems.push(`Слишком маленький объём: минимум ${lot.minOrderQty} ${ins.baseCoin}`);
   const minNotional = Number(lot.minNotionalValue ?? lot.minOrderAmt ?? 0);
   if (minNotional && notional < minNotional) problems.push(`Минимальная сумма сделки — ${minNotional} USDT`);
-  if (!fut && r.side === 'Sell') {
-    const have = Number(wallet.list[0]?.coin.find((x) => x.coin === ins.baseCoin)?.walletBalance ?? 0);
-    if (Number(qty) > have + 1e-12) problems.push(`На счёте только ${have} ${ins.baseCoin}`);
-  }
+  if (r.category === 'spot' && r.side === 'Sell' && Number(q.qty) > have + 1e-12) problems.push(`На счёте только ${have} ${ins.baseCoin}`);
+}
 
-  const realQty = qtyIsQuote ? usdt / price : Number(qty);
-  const risk = r.sl ? Math.abs(price - r.sl) * realQty + notional * FEE[r.category] * 2 : fut ? null : null;
+// Убыток до стопа с комиссиями входа и выхода; без стопа риск не определён.
+function riskToStop(r: OrderReq, price: number, realQty: number, notional: number) {
+  return r.sl ? Math.abs(price - r.sl) * realQty + notional * FEE[r.category] * 2 : null;
+}
+
+// Расчёт и проверка ордера. Нарушения не бросаются, а собираются в problems — приложение покажет их все сразу.
+// Бросаются только ошибки биржи и связи: текст для человека из них делает api/real.ts.
+export async function planOrder(c: Creds, row: { limits: Partial<Limits>; day_no: number | null; day_eq0: number | null }, r: OrderReq): Promise<OrderPlan & { tick: string }> {
+  const limits = effectiveLimits(row.limits);
+  const problems: string[] = [];
+  const { ins, last, equity, available, coinBalance } = await loadMarket(c, r);
+  const price = r.type === 'Limit' ? Number(r.price) : last;
+  if (!(price > 0)) problems.push('Укажите цену');
+
+  const dayLeft = dayLossLeft(row, equity, limits);
+  if (dayLeft <= 0) problems.push(`Дневной лимит убытка ${limits.dailyLoss}% исчерпан — торговля откроется завтра в 00:00 по Минску`);
+
+  const { lev, usdt, margin, notional } = checkSize(r, ins, limits, equity, available, problems);
+  checkStops(r, price, problems);
+  const q = orderQty(r, ins.lotSizeFilter, price, last, usdt, notional);
+  checkQty(r, ins, q, notional, coinBalance(ins.baseCoin), problems);
+
+  // Для спот-покупки по рынку объём в USDT — для риска переводим в монеты по цене.
+  const risk = riskToStop(r, price, q.qtyIsQuote ? usdt / price : Number(q.qty), notional);
   if (risk !== null && dayLeft > 0 && risk > dayLeft) problems.push(`Убыток до стопа (${risk.toFixed(2)} USDT) больше остатка дневного лимита (${dayLeft.toFixed(2)} USDT)`);
 
   return {
     ok: problems.length === 0,
     problems,
-    qty,
-    qtyIsQuote,
+    qty: q.qty,
+    qtyIsQuote: q.qtyIsQuote,
     price,
     notional,
     margin,

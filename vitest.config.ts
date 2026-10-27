@@ -6,6 +6,7 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: 'jsdom',
-    include: ['src/**/*.test.{ts,tsx}'],
+    // Серверные тесты (api/) работают в окружении node — помечены комментарием @vitest-environment в самом файле.
+    include: ['src/**/*.test.{ts,tsx}', 'api/**/*.test.ts'],
   },
 });

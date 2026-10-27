@@ -42,6 +42,7 @@ function server(over: { preview?: () => unknown; order?: () => unknown; equity?:
     if (path === 'real?view=account') return over.equity === null ? Promise.reject(new Error('нет')) : Promise.resolve({ account: { equity: over.equity ?? 200 } });
     if (body?.action === 'preview') return Promise.resolve(over.preview ? over.preview() : PLAN);
     if (body?.action === 'order') return Promise.resolve(over.order ? over.order() : { ok: true });
+    if (path.startsWith('real?view=price')) return Promise.resolve({ net: 'test', price: 200 });
     return Promise.reject(new Error('неожиданный запрос'));
   });
 }
@@ -53,9 +54,9 @@ const amount = () => screen.getByPlaceholderText('Например, 10') as HTML
 const flush = () => act(async () => {});
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
-async function open(props: Partial<{ market: 'spot' | 'fut'; intent: 'buy' | 'sell' }> = {}) {
+async function open(props: Partial<{ market: 'spot' | 'fut'; intent: 'buy' | 'sell'; net: 'main' | 'test' | 'demo' }> = {}) {
   const onDone = vi.fn();
-  render(<RealOrder market={props.market ?? 'fut'} symbol="BTCUSDT" intent={props.intent ?? 'buy'} onBack={() => {}} onDone={onDone} onSwitch={() => {}} />);
+  render(<RealOrder market={props.market ?? 'fut'} symbol="BTCUSDT" intent={props.intent ?? 'buy'} onBack={() => {}} onDone={onDone} onSwitch={() => {}} net={props.net} />);
   await flush();
   return { onDone };
 }
@@ -271,5 +272,47 @@ describe('отправка', () => {
     fireEvent.click(sendBtn());
     await flush();
     expect(orders()[2][1].linkId).not.toBe(orders()[0][1].linkId);
+  });
+});
+
+describe('тестовая сеть', () => {
+  it('стоп считается от цены testnet с сервера, а не от основной сети', async () => {
+    await open({ net: 'test' });
+    await typeAmount('10');
+    expect(previews().at(-1)![1].sl).toBeCloseTo(196); // 200 − 2%, а не 100 − 2%
+    expect(h.api.mock.calls.some((c) => String(c[0]).startsWith('real?view=price&category=linear&symbol=BTCUSDT'))).toBe(true);
+  });
+
+  it('плашка и окно подтверждения говорят о тестовой сети', async () => {
+    h.confirm.mockResolvedValue(false);
+    await open({ net: 'test' });
+    expect(screen.getByText('ТЕСТОВАЯ СЕТЬ BYBIT — деньги ненастоящие')).toBeTruthy();
+    await typeAmount('10');
+    fireEvent.click(sendBtn());
+    await flush();
+    expect(h.confirm.mock.calls[0][0]).toContain('тестовую сеть Bybit');
+    expect(h.confirm.mock.calls[0][0]).not.toContain('РЕАЛЬНЫЕ деньги');
+  });
+
+  it('основная сеть — цену с сервера не спрашиваем, плашка «РЕАЛЬНЫЕ ДЕНЬГИ»', async () => {
+    await open();
+    await wait(6000);
+    expect(h.api.mock.calls.some((c) => String(c[0]).startsWith('real?view=price'))).toBe(false);
+    expect(screen.getByText('РЕАЛЬНЫЕ ДЕНЬГИ')).toBeTruthy();
+  });
+});
+
+describe('демо-торговля', () => {
+  it('цена — основной сети без запроса к серверу; плашка и подтверждение — про демо', async () => {
+    h.confirm.mockResolvedValue(false);
+    await open({ net: 'demo' });
+    expect(screen.getByText('ДЕМО-ТОРГОВЛЯ BYBIT — деньги ненастоящие')).toBeTruthy();
+    await typeAmount('10');
+    expect(previews().at(-1)![1].sl).toBeCloseTo(98);
+    expect(h.api.mock.calls.some((c) => String(c[0]).startsWith('real?view=price'))).toBe(false);
+    fireEvent.click(sendBtn());
+    await flush();
+    expect(h.confirm.mock.calls[0][0]).toContain('в демо-торговлю Bybit');
+    expect(h.confirm.mock.calls[0][0]).not.toContain('РЕАЛЬНЫЕ деньги');
   });
 });

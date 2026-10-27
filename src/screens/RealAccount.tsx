@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../account/api';
 import { useAccount } from '../account/AccountProvider';
 import { TopBar } from '../components/TopBar';
@@ -10,10 +10,14 @@ import '../analysis/analysis.css';
 import './profile.css';
 import './real.css';
 import { ReadyCard, useReadiness } from '../components/ReadyCard';
+import { newLinkId } from './RealOrder';
+import { NetBanner, type Net } from './NetBanner';
+import { isOwner } from '../access';
 import { planWeek, REAL_PLAN } from '../learn/readiness';
 
 interface Info {
   connected: boolean;
+  net?: Net;
   last4?: string;
   readOnly?: boolean;
   canSpot?: boolean;
@@ -71,7 +75,7 @@ export function RealAccount({ onBack }: { onBack(): void }) {
   return (
     <div className="screen real-screen">
       <TopBar onBack={onBack} title="Реальный счёт Bybit" subtitle="Настоящие деньги — будьте внимательны" />
-      <div className="real-banner">РЕАЛЬНЫЕ ДЕНЬГИ</div>
+      <NetBanner net={info?.net} />
       <div className="scroll" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
         {offline && <div className="state">Реальный счёт работает в приложении BON4IK внутри Telegram.</div>}
         {error && <div className="state">{error}</div>}
@@ -87,6 +91,8 @@ function Connect({ onDone }: { onDone(i: Info): void }) {
   const ready = useReadiness();
   const [anyway, setAnyway] = useState(false);
   const [accept, setAccept] = useState(false);
+  // Сеть выбирает только владелец: тестовая сеть — для проверки всего пути торговли на ненастоящих деньгах.
+  const [net, setNet] = useState<Net>('main');
   const [key, setKey] = useState('');
   const [secret, setSecret] = useState('');
   const [busy, setBusy] = useState(false);
@@ -96,7 +102,7 @@ function Connect({ onDone }: { onDone(i: Info): void }) {
     setBusy(true);
     setError(null);
     try {
-      const r = await api<Info>('real', { action: 'connect', key: key.trim(), secret: secret.trim(), accept });
+      const r = await api<Info>('real', { action: 'connect', key: key.trim(), secret: secret.trim(), accept, ...(isOwner ? { net } : {}) });
       hapticNotify('success');
       setKey('');
       setSecret('');
@@ -154,6 +160,21 @@ function Connect({ onDone }: { onDone(i: Info): void }) {
       </section>
 
       <section className="card pf-section" aria-label="Подключение">
+        {isOwner && (
+          <div className="seg" role="tablist" aria-label="Сеть Bybit">
+            <button role="tab" aria-selected={net === 'main'} onClick={() => setNet('main')}>
+              Основная сеть
+            </button>
+            <button role="tab" aria-selected={net === 'test'} onClick={() => setNet('test')}>
+              Тестовая сеть
+            </button>
+            <button role="tab" aria-selected={net === 'demo'} onClick={() => setNet('demo')}>
+              Демо
+            </button>
+          </div>
+        )}
+        {isOwner && net === 'test' && <small className="muted">Ключ с testnet.bybit.com — ключ основной сети там не работает, и наоборот.</small>}
+        {isOwner && net === 'demo' && <small className="muted">Ключ, созданный в режиме «Демо трейдинг» на bybit.com. Цены — как в основной сети, деньги ненастоящие.</small>}
         <label className="pf-field">
           <span>API-ключ</span>
           <input value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder="Например, AbCd1234…" />
@@ -214,22 +235,30 @@ function LimitsCard({ limits, max, onSaved }: { limits: Limits; max: Limits; onS
   );
 }
 
-// Действие с реальным счётом: результат — коротким сообщением, затем обновление счёта.
+// Действие с реальным счётом: результат — коротким сообщением, затем обновление счёта. true — сервер принял действие.
 async function act(body: object, onDone: () => void) {
+  let ok = false;
   try {
-    await api('real', body);
+    const r = await api<{ message?: string }>('real', body);
     hapticNotify('success');
+    if (r?.message) window.alert(r.message);
+    ok = true;
   } catch (e) {
     hapticNotify('error');
     window.alert((e as Error).message);
   }
   onDone();
+  return ok;
 }
 
 function PositionActions({ p, onDone }: { p: NonNullable<Info['account']>['positions'][number]; onDone(): void }) {
   const [editing, setEditing] = useState(false);
   const [sl, setSl] = useState(p.sl ? String(p.sl) : '');
   const long = p.side === 'Buy';
+  // Номер закрытия создаётся один раз и повторяется при повторном нажатии после ошибки или обрыва связи:
+  // так биржа узнает повтор и не создаст второй встречный ордер. Новый номер — только после успешного закрытия.
+  const closeId = useRef(newLinkId());
+  const [closing, setClosing] = useState(false);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
       {editing ? (
@@ -256,13 +285,16 @@ function PositionActions({ p, onDone }: { p: NonNullable<Info['account']>['posit
           <button
             className="btn real-send"
             style={{ flex: 1, height: 38, fontSize: 13 }}
+            disabled={closing}
             onClick={async () => {
               const pnl = `${p.pnl >= 0 ? '+' : '−'}${fmtNum(Math.abs(p.pnl), 2)} USDT`;
               if (!(await confirmDialog(`Закрыть ${long ? 'лонг' : 'шорт'} ${p.symbol} по рынку? Сейчас результат ${pnl}. Это РЕАЛЬНЫЕ деньги.`))) return;
-              await act({ action: 'close', symbol: p.symbol }, onDone);
+              setClosing(true);
+              if (await act({ action: 'close', symbol: p.symbol, linkId: closeId.current }, onDone)) closeId.current = newLinkId();
+              setClosing(false);
             }}
           >
-            Закрыть по рынку
+            {closing ? 'Закрываем…' : 'Закрыть по рынку'}
           </button>
         </div>
       )}

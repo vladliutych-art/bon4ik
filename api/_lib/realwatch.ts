@@ -1,5 +1,5 @@
 // Уведомления об исполнениях на реальном счёте Bybit: раз в минуту смотрим новые исполнения по каждому ключу.
-import { decrypt, signed, type Creds } from './bybit.js';
+import { decrypt, netOf, signed, type Creds, type Net } from './bybit.js';
 import { db } from './db.js';
 import { isNight } from './demo.js';
 import { sendTo } from './send.js';
@@ -11,6 +11,7 @@ interface Row {
   secret_enc: string;
   exec_seen_at: number | null;
   exec_seen_spot: number | null;
+  net?: Net; // нет колонки (миграция ещё не применена) — основная сеть
 }
 
 interface Exec {
@@ -36,7 +37,7 @@ function line(category: string, e: { symbol: string; side: string; qty: number; 
 }
 
 export async function runRealWatch(now = Date.now()) {
-  const rows = await db<Row[]>('api_keys?select=tg_id,key_enc,secret_enc,exec_seen_at,exec_seen_spot');
+  const rows = await db<Row[]>('api_keys?select=*');
   let sent = 0;
   const silent = isNight(now);
   for (const r of rows) {
@@ -47,7 +48,7 @@ export async function runRealWatch(now = Date.now()) {
     }
     let creds: Creds;
     try {
-      creds = { key: decrypt(r.key_enc), secret: decrypt(r.secret_enc) };
+      creds = { key: decrypt(r.key_enc), secret: decrypt(r.secret_enc), net: netOf(r.net) };
     } catch {
       continue;
     }

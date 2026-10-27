@@ -6,6 +6,7 @@ import { fmtNum } from '../format';
 import { confirmDialog, haptic, hapticNotify } from '../telegram';
 import './profile.css';
 import './real.css';
+import { fakeMoneyText, NetBanner, type Net } from './NetBanner';
 
 interface Plan {
   ok: boolean;
@@ -37,7 +38,7 @@ const num = (s: string) => {
 // Знаков после запятой для цены: крупные монеты — меньше, мелкие — больше.
 const pdp = (p: number) => (p >= 1000 ? 1 : p >= 10 ? 2 : p >= 1 ? 4 : 6);
 // Свой номер ордера для Bybit: повтор отправки с тем же номером биржа не исполнит второй раз.
-const newLinkId = () => `b4${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+export const newLinkId = () => `b4${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 interface Props {
   market: Market;
@@ -46,6 +47,7 @@ interface Props {
   onBack(): void;
   onDone(): void;
   onSwitch(): void;
+  net?: Net; // сеть подключённого ключа; нет — основная
 }
 
 type Side = 'Buy' | 'Sell';
@@ -110,6 +112,27 @@ function usePreview(req: Req, key: string, setError: (e: string | null) => void)
   return { plan, fresh: !!plan && planKey === key };
 }
 
+// Цена тестовой сети раз в 5 секунд; не загрузилась — 0 (на экране «загружаем цену…»).
+function useTestnetPrice(on: boolean, category: 'spot' | 'linear', symbol: string) {
+  const [price, setPrice] = useState(0);
+  useEffect(() => {
+    if (!on) return;
+    let alive = true;
+    const load = () =>
+      api<{ price: number }>(`real?view=price&category=${category}&symbol=${symbol}`).then(
+        (r) => alive && setPrice(r.price),
+        () => {},
+      );
+    load();
+    const t = window.setInterval(load, 5000);
+    return () => {
+      alive = false;
+      window.clearInterval(t);
+    };
+  }, [on, category, symbol]);
+  return price;
+}
+
 // Стоимость счёта для кнопок «% счёта»; не загрузилась — кнопок просто нет.
 function useEquity() {
   const [equity, setEquity] = useState<number | null>(null);
@@ -137,11 +160,13 @@ function confirmText(plan: Plan, what: string, type: Type, fut: boolean, sl: num
 }
 
 // Ордер на реальном счёте Bybit. Все лимиты проверяет сервер; здесь — предпросмотр и подтверждение.
-export function RealOrder({ market, symbol, intent, onBack, onDone, onSwitch }: Props) {
+export function RealOrder({ market, symbol, intent, onBack, onDone, onSwitch, net }: Props) {
   const fut = market === 'fut';
   const category = marketCategory[market] as 'spot' | 'linear';
   const ticker = useTicker(category, symbol);
-  const last = ticker ? Number(ticker.lastPrice) : 0;
+  // Тестовая сеть: цена из неё же (через сервер), а не из основной — у testnet цены свои.
+  const testPrice = useTestnetPrice(net === 'test', category, symbol);
+  const last = net === 'test' ? testPrice : ticker ? Number(ticker.lastPrice) : 0;
   const [form, setForm] = useState<Form>({ side: intent === 'buy' ? 'Buy' : 'Sell', type: 'Market', priceStr: '', usdtStr: '', lev: 3, stopPct: fut ? 2 : null, takePct: null });
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
   const [error, setError] = useState<string | null>(null);
@@ -161,7 +186,11 @@ export function RealOrder({ market, symbol, intent, onBack, onDone, onSwitch }: 
     if (!plan || !plan.ok || !fresh) return;
     const sentKey = key;
     const what = fut ? `${long ? 'Лонг' : 'Шорт'} ${plan.lev}x ${plan.base}` : `${long ? 'Купить' : 'Продать'} ${plan.base}`;
-    if (!(await confirmDialog(confirmText(plan, what, form.type, fut, sl, tp, form.stopPct, form.takePct)))) return;
+    const text = confirmText(plan, what, form.type, fut, sl, tp, form.stopPct, form.takePct);
+    // На проверочной сети окно говорит об этом прямо, вместо «Это РЕАЛЬНЫЕ деньги».
+    const fake = fakeMoneyText(net);
+    const where = net === 'demo' ? 'в демо-торговлю Bybit' : 'на тестовую сеть Bybit';
+    if (!(await confirmDialog(fake ? text.replace('Это РЕАЛЬНЫЕ деньги. Отправить ордер на Bybit?', `${fake}. Отправить ордер ${where}?`) : text))) return;
     if (sentKey !== keyRef.current) return; // пока было открыто окно, параметры изменились — нужен новый расчёт
     setBusy(true);
     setError(null);
@@ -190,7 +219,7 @@ export function RealOrder({ market, symbol, intent, onBack, onDone, onSwitch }: 
           </button>
         }
       />
-      <div className="real-banner">РЕАЛЬНЫЕ ДЕНЬГИ</div>
+      <NetBanner net={net} />
       <div className="scroll" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
         {done ? (
           <SentCard text={done} onDone={onDone} onMore={() => setDone(null)} />

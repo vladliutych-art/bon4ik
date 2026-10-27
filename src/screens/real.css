@@ -12,3 +12,6 @@
 .real-pill { background: var(--down); border: 0; cursor: pointer; }
 .real-send { background: var(--down); border-color: var(--down); color: var(--bg); font-weight: 800; }
 .real-input { flex: 1; min-width: 0; height: 38px; padding: 0 10px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); color: var(--text); font: inherit; }
+
+/* Тестовая сеть Bybit (только владелец): деньги ненастоящие — видно сразу, чтобы не спутать с реальным счётом */
+.real-banner--test { background: var(--accent); color: var(--bg); }

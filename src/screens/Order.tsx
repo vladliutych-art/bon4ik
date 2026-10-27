@@ -34,13 +34,13 @@ const PERCENTS = [10, 25, 50, 100];
 
 // Экран ордера: демо по умолчанию; если подключён ключ Bybit — переключатель на реальный счёт.
 export function Order(props: Props) {
-  const [real, setReal] = useState<{ connected: boolean; readOnly?: boolean } | null>(null);
+  const [real, setReal] = useState<{ connected: boolean; readOnly?: boolean; net?: 'main' | 'test' | 'demo' } | null>(null);
   const [mode, setMode] = useState<'demo' | 'real'>('demo');
   useEffect(() => {
-    if (canCallServer) api<{ connected: boolean; readOnly?: boolean }>('real').then(setReal, () => {});
+    if (canCallServer) api<{ connected: boolean; readOnly?: boolean; net?: 'main' | 'test' | 'demo' }>('real').then(setReal, () => {});
   }, []);
   const can = !!real?.connected && !real.readOnly && props.market !== 'stocks';
-  if (mode === 'real' && can) return <RealOrder market={props.market} symbol={props.symbol} intent={props.intent} onBack={props.onBack} onDone={props.onDone} onSwitch={() => setMode('demo')} />;
+  if (mode === 'real' && can) return <RealOrder market={props.market} symbol={props.symbol} intent={props.intent} onBack={props.onBack} onDone={props.onDone} onSwitch={() => setMode('demo')} net={real?.net} />;
   return <DemoOrder {...props} onSwitch={can ? () => setMode('real') : undefined} />;
 }
 

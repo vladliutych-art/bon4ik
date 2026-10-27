@@ -1,7 +1,13 @@
 // Приватный API Bybit v5 для реальной торговли: шифрование ключей и подписанные запросы. Только на сервере.
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto';
 
-const BASE = 'https://api.bybit.com';
+// Основная и тестовая сеть Bybit — разные биржи: свои аккаунты, ключи и цены.
+// Демо-торговля — режим основного Bybit с ненастоящими деньгами и ценами основной сети.
+export type Net = 'main' | 'test' | 'demo';
+const BASES: Record<Net, string> = { main: 'https://api.bybit.com', test: 'https://api-testnet.bybit.com', demo: 'https://api-demo.bybit.com' };
+// Ключ без пометки сети (старые записи) или с непонятной — основная сеть.
+export const netOf = (net?: string | null): Net => (net === 'test' || net === 'demo' ? net : 'main');
+export const baseOf = (net?: Net | null) => BASES[netOf(net)];
 const RECV = '10000';
 
 // ---------- Шифрование ключей (AES-256-GCM) ----------
@@ -31,6 +37,7 @@ export function decrypt(blob: string) {
 export interface Creds {
   key: string;
   secret: string;
+  net?: Net; // нет — основная сеть
 }
 
 export class BybitError extends Error {
@@ -43,26 +50,28 @@ export class BybitError extends Error {
 }
 
 // Bybit отклоняет запрос, если наши часы спешат больше чем на секунду: сверяемся с его временем.
-let offset: number | null = null;
-let offsetAt = 0;
-async function serverNow() {
-  if (offset === null || Date.now() - offsetAt > 10 * 60e3) {
+// У каждой сети свои часы — поправка хранится отдельно.
+const clocks: Record<Net, { offset: number | null; at: number }> = { main: { offset: null, at: 0 }, test: { offset: null, at: 0 }, demo: { offset: null, at: 0 } };
+async function serverNow(net: Net) {
+  const c = clocks[net];
+  if (c.offset === null || Date.now() - c.at > 10 * 60e3) {
     try {
       const t0 = Date.now();
-      const j = (await (await fetch(`${BASE}/v5/market/time`)).json()) as { time: number };
-      offset = j.time - Math.round((t0 + Date.now()) / 2);
-      offsetAt = Date.now();
+      const j = (await (await fetch(`${BASES[net]}/v5/market/time`)).json()) as { time: number };
+      c.offset = j.time - Math.round((t0 + Date.now()) / 2);
+      c.at = Date.now();
     } catch {
-      offset = offset ?? 0;
+      c.offset = c.offset ?? 0;
     }
   }
-  return Date.now() + offset - 300; // небольшой запас назад: время «из будущего» Bybit не принимает
+  return Date.now() + c.offset - 300; // небольшой запас назад: время «из будущего» Bybit не принимает
 }
 
 // Подпись v5: HMAC_SHA256(secret, timestamp + apiKey + recvWindow + query|body).
 export async function signed<T>(c: Creds, method: 'GET' | 'POST', path: string, params: Record<string, string | number | boolean> = {}): Promise<T> {
-  const ts = String(await serverNow());
-  let url = BASE + path;
+  const net = netOf(c.net);
+  const ts = String(await serverNow(net));
+  let url = BASES[net] + path;
   let body: string | undefined;
   let payload: string;
   if (method === 'GET') {

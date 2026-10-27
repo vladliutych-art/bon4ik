@@ -1,5 +1,5 @@
 // Итоги недели от бота: воскресенье 19:00 по Минску, только тем, у кого за неделю были сделки.
-import { decrypt, signed } from './bybit.js';
+import { decrypt, netOf, signed, type Net } from './bybit.js';
 import { db, type UserRow, type WeekStats } from './db.js';
 import { weekNo } from './rating.js';
 import { sendTo } from './send.js';
@@ -15,9 +15,9 @@ const usd = (v: number) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toLocaleString(
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 
 // Закрытые позиции реального счёта за 7 дней (фьючерсы USDT). Спот у Bybit не даёт готового результата сделки.
-async function realWeek(key: { key_enc: string; secret_enc: string }, since: number): Promise<Real | null> {
+async function realWeek(key: { key_enc: string; secret_enc: string; net?: Net }, since: number): Promise<Real | null> {
   try {
-    const creds = { key: decrypt(key.key_enc), secret: decrypt(key.secret_enc) };
+    const creds = { key: decrypt(key.key_enc), secret: decrypt(key.secret_enc), net: netOf(key.net) };
     const list: { closedPnl: string }[] = [];
     let cursor = '';
     for (let page = 0; page < 5; page++) {
@@ -70,7 +70,7 @@ export async function sendWeekly(now = Date.now()) {
     `users?select=tg_id,week_stats,weekly_sent_week&can_write=is.true&or=(weekly_sent_week.is.null,weekly_sent_week.neq.${week})`,
   );
   const keys = new Map(
-    (await db<{ tg_id: number; key_enc: string; secret_enc: string }[]>('api_keys?select=tg_id,key_enc,secret_enc')).map((k) => [k.tg_id, k]),
+    (await db<{ tg_id: number; key_enc: string; secret_enc: string; net?: Net }[]>('api_keys?select=*')).map((k) => [k.tg_id, k]),
   );
   const since = now - 7 * 86400e3;
   let sent = 0;
