@@ -46,4 +46,8 @@ export const REAL_PLAN = [
   { title: 'Неделя 4 — решение', text: 'Если реальные результаты близки к демо и правила соблюдаются — можно постепенно поднять риск до 1%. Если нет — ещё неделя на тех же условиях.' },
 ];
 
-export const planWeek = (since: string | undefined) => (since ? Math.min(4, Math.floor((Date.now() - Date.parse(since)) / (7 * 86400e3)) + 1) : 1);
+// Неделя плана 1–4. Время подключения ставит сервер — его часы могут спешить относительно телефона, тогда разница отрицательная.
+export const planWeek = (since: string | undefined) => {
+  const weeks = since ? Math.floor((Date.now() - Date.parse(since)) / (7 * 86400e3)) : 0;
+  return Number.isFinite(weeks) ? Math.min(4, Math.max(0, weeks) + 1) : 1;
+};
