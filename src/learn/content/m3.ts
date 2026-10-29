@@ -193,7 +193,7 @@ export const m3: Module = {
           options: ['1 000 USDT', '10 000 USDT', '2 400 USDT', 'Около 3 333 USDT'],
           correct: 3,
           explain: 'Расстояние 2 400 ÷ 80 000 = 3%, объём 100 ÷ 0,03 ≈ 3 333. Повтори «Запас и ширина стопа».',
-          cardId: 'm3-l2-c4',
+          cardId: 'm3-l2-c2',
         },
         {
           id: 'm3-l2-q4',
