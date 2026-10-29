@@ -16,6 +16,7 @@ const PATHS = {
   chevUp: 'M6 15l6-6 6 6',
   lock: 'M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z',
   bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4',
+  play: 'M8 5v14l11-7z',
 } as const;
 
 export type IconName = keyof typeof PATHS;

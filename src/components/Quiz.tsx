@@ -5,6 +5,7 @@ import type { Question } from '../learn/types';
 import { haptic, hapticNotify } from '../telegram';
 import { CardView } from './CardView';
 import { Icon } from './Icon';
+import { VideoButton } from './VideoSheet';
 import { MistakeList } from './MistakeList';
 import './quiz.css';
 
@@ -348,6 +349,7 @@ function FixStep(p: {
         </div>
       )}
       {state === 'reveal' && <div className="qz-explain">Правильный ответ отмечен. {q.explain}</div>}
+      {(state === 'wrong' || settled) && <VideoButton id={q.id} label="Видео-разбор" />}
       {p.showKey && state === 'ask' && <div className="qz-explain">{q.explain}</div>}
       {settled ? (
         <button className="btn btn-accent btn-block" onClick={p.onNext}>

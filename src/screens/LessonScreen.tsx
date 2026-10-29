@@ -4,6 +4,7 @@ import { CardView } from '../components/CardView';
 import { Icon } from '../components/Icon';
 import { Quiz } from '../components/Quiz';
 import { TopBar } from '../components/TopBar';
+import { VideoButton } from '../components/VideoSheet';
 import { findLesson } from '../learn/content';
 import { useLearn } from '../learn/LearnProvider';
 import { practiceDone, practiceProgress } from '../learn/practice';
@@ -70,6 +71,7 @@ export function LessonScreen({ lessonId, onBack, onGo, onOpenLesson, onExam }: P
       <div className="scroll ls-body">
         {stage === 'cards' && (
           <>
+            {card === 0 && <VideoButton id={lesson.id} label="Видео-урок" />}
             <div className="ls-dots" aria-hidden="true">
               {lesson.cards.map((c, k) => (
                 <i key={c.id} className={k <= card ? 'is-on' : ''} />

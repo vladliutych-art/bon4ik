@@ -13,6 +13,7 @@ vi.mock('../telegram', () => ({ haptic: () => {}, hapticNotify: (t: string) => h
 vi.mock('../learn/content', () => ({
   findCard: (id: string) => (id === 'missing' ? undefined : { card: { title: `Карточка ${id}` }, lesson: { title: `Урок ${id}` } }),
 }));
+vi.mock('./VideoSheet', () => ({ VideoButton: (p: { id: string; label: string }) => <i>{`${p.label}:${p.id}`}</i> }));
 vi.mock('./CardView', () => ({ CardView: (p: { card: { title: string } }) => <div data-testid="card">{p.card.title}</div> }));
 vi.mock('./MistakeList', () => ({
   MistakeList: (p: { items: { q: Question; picked: string | null }[] }) => (
@@ -181,12 +182,24 @@ describe('исправление ошибок', () => {
     pick(1);
     click('Проверить');
     expect(screen.getByText(/Осталось попыток: 1/)).toBeTruthy();
+    expect(screen.getByText('Видео-разбор:z')).toBeTruthy();
     pick(0);
     click('Проверить');
     expect(screen.getByText(/Правильный ответ отмечен. Почему z/)).toBeTruthy();
     expect(screen.getAllByRole('radio')[2].className).toContain('is-key');
     click('Готово');
     expect(screen.getByText('Разбор ответов')).toBeTruthy();
+  });
+
+  it('видео-разбор — только после ответа при исправлении, не во время теста', () => {
+    setup({ questions: [q('z', 2)] });
+    expect(screen.queryByText(/Видео-разбор/)).toBeNull();
+    answerAll([0]);
+    click('Исправить ошибки');
+    expect(screen.queryByText(/Видео-разбор/)).toBeNull();
+    pick(2);
+    click('Проверить');
+    expect(screen.getByText('Видео-разбор:z')).toBeTruthy();
   });
 
   it('счётчик попыток сбрасывается на следующей ошибке', () => {
