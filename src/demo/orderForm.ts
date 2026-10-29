@@ -88,7 +88,7 @@ export function orderSummary(
     ['Комиссия 0.1%', `${fmtNum(proceeds * SPOT_FEE, 2)} USDT`],
   ];
   if (f.holding) {
-    const pnl = (price - f.holding.avg) * amount - proceeds * SPOT_FEE;
+    const pnl = (price - f.holding.avg) * amount - proceeds * SPOT_FEE - f.holding.avg * amount * SPOT_FEE;
     rows.push(['Результат сделки', `${pnl >= 0 ? '+' : '−'}${fmtNum(Math.abs(pnl), 2)} USDT`, pnl >= 0 ? 'up' : 'down']);
   }
   return rows;

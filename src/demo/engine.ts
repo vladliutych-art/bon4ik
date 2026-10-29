@@ -113,7 +113,8 @@ export function spotSell(src: Account, instr: Instr, type: OrderType, price: num
 function sellNow(acc: Account, h: Account['holdings'][number], qty: number, price: number, t: number, fromLocked = false, note?: string): DemoEvent {
   const proceeds = qty * price;
   const fee = proceeds * SPOT_FEE;
-  const pnl = (price - h.avg) * qty - fee;
+  // Итог с комиссиями с обеих сторон: за продажу и за покупку этих монет (та же ставка от цены покупки).
+  const pnl = (price - h.avg) * qty - fee - h.avg * qty * SPOT_FEE;
   const eq = Math.round(equity(acc, {}));
   if (fromLocked) h.locked -= qty;
   else h.qty -= qty;

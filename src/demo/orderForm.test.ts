@@ -96,11 +96,11 @@ describe('сводка', () => {
     expect(rows.map((r) => r[0])).toEqual(['Размер позиции', 'Комиссия', 'Цена ликвидации', 'Риск до стоп-лосса', 'Прибыль до тейк-профита']);
     expect(rows[2][2]).toBe('warn');
   });
-  it('продажа на споте с позицией — результат сделки с учётом комиссии', () => {
+  it('продажа на споте с позицией — результат сделки с комиссиями покупки и продажи', () => {
     const rows = orderSummary({ ...SPOT_SELL, ...extra, amount: 1, price: 110, lev: 1, holding: { avg: 100 } as never });
     const res = rows.find((r) => r[0] === 'Результат сделки')!;
     expect(res[2]).toBe('up');
-    expect(res[1]).toMatch(/^\+9[.,]89 USDT$/);
+    expect(res[1]).toMatch(/^\+9[.,]79 USDT$/);
   });
   it('продажа без позиции — без строки результата', () => {
     expect(orderSummary({ ...SPOT_SELL, ...extra, amount: 1, price: 110, lev: 1 }).map((r) => r[0])).toEqual(['Получите', 'Комиссия 0.1%']);
