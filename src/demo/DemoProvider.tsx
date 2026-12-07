@@ -25,6 +25,8 @@ export function useDemo() {
 
 const POLL_MS = 3000;
 const SAVE_SYNC_MS = 30000;
+// Перерыв дольше этого (приложение было свёрнуто) проверяем по свечам, а не по живой цене.
+const CATCH_UP_GAP_MS = 30000;
 // Владелец и партнёры начинают с 50 000, остальные — с 10 000.
 export const PARTNER_BONUS = 40000;
 const startBalance = () => (hasFullAccess() ? 10000 + PARTNER_BONUS : 10000);
@@ -138,7 +140,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     const cur = accRef.current;
     if (!cur || busy.current) return;
     const now = Date.now();
-    if (now - cur.syncedAt < 30000 || watchedKeys(cur).size === 0) return;
+    if (now - cur.syncedAt < CATCH_UP_GAP_MS || watchedKeys(cur).size === 0) return;
     busy.current = true;
     try {
       const r = await catchUp(cur, now);
@@ -181,7 +183,10 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       const cur = accRef.current;
       const watched = cur ? watchedKeys(cur) : new Set<string>();
       const keys = new Set([...watched, ...(cur?.holdings.map((h) => priceKey(h.market, h.symbol)) ?? [])]);
-      if (cur && !busy.current && keys.size > 0) {
+      if (cur && !busy.current && watched.size > 0 && Date.now() - cur.syncedAt >= CATCH_UP_GAP_MS) {
+        // Был перерыв: сначала догоняем по свечам, иначе живая цена «перепрыгнет» стопы и ликвидации за это время.
+        runCatchUpRef.current();
+      } else if (cur && !busy.current && keys.size > 0) {
         const cats = new Set([...keys].map((k) => k.split(':')[0] as Category));
         try {
           const lists = await Promise.all([...cats].map((c) => fetchTickers(c).then((l) => [c, l] as const)));
@@ -189,26 +194,29 @@ export function DemoProvider({ children }: { children: ReactNode }) {
           const next: Prices = {};
           for (const [c, list] of lists) for (const t of list) if (keys.has(`${c}:${t.symbol}`)) next[`${c}:${t.symbol}`] = Number(t.lastPrice);
           setPrices(next);
-          const now = Date.now();
-          let working = accRef.current!;
-          const events: DemoEvent[] = [];
-          for (const key of watched) {
-            const px = next[key];
-            if (!px) continue;
-            const r = processTicks(working, key, [{ t: now, high: px, low: px }]);
-            if (r.events.length) {
-              working = r.acc;
-              events.push(...r.events);
+          // Пока ждали цены, началась догонялка — счёт не трогаем, иначе она отбросит свой результат.
+          if (!busy.current) {
+            const now = Date.now();
+            let working = accRef.current!;
+            const events: DemoEvent[] = [];
+            for (const key of watched) {
+              const px = next[key];
+              if (!px) continue;
+              const r = processTicks(working, key, [{ t: now, high: px, low: px }]);
+              if (r.events.length) {
+                working = r.acc;
+                events.push(...r.events);
+              }
             }
-          }
-          if (events.length) {
-            commit({ ...working, syncedAt: now });
-            notify(events);
-          } else if (accRef.current) {
-            accRef.current = { ...accRef.current, syncedAt: now };
-            if (now - lastSave.current > SAVE_SYNC_MS) {
-              lastSave.current = now;
-              save(accRef.current);
+            if (events.length) {
+              commit({ ...working, syncedAt: now });
+              notify(events);
+            } else if (accRef.current) {
+              accRef.current = { ...accRef.current, syncedAt: now };
+              if (now - lastSave.current > SAVE_SYNC_MS) {
+                lastSave.current = now;
+                save(accRef.current);
+              }
             }
           }
         } catch {
