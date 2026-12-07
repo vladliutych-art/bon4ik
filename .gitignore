@@ -3,4 +3,6 @@ dist
 .vercel
 .env*
 *.log
-.claude
+
+# шаблон настроек без секретов — хранить в репозитории
+!.env.example
