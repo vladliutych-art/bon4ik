@@ -162,6 +162,10 @@ export function futOpen(src: Account, instr: Instr, p: FutParams, t = Date.now()
 
   if (p.type === 'limit') {
     checkOrderLimit(acc);
+    // Каждая фьючерсная лимитка станет позицией — считаем их вместе, иначе лимит позиций обходится.
+    const futOrders = acc.orders.filter((o) => o.side === 'long' || o.side === 'short').length;
+    if (acc.positions.length + futOrders >= LIMITS.positions)
+      throw new DemoError(`Не больше ${LIMITS.positions} позиций вместе с лимитными ордерами на фьючерсы`);
     acc.balance -= p.margin + fee;
     acc.orders.push({ ...instr, id: newId(), side: p.side, price: p.price, qty, reserved: p.margin + fee, lev: p.lev, margin: p.margin, tp: p.tp, sl: p.sl, at: t, note: p.note });
     return { acc, events: [{ tone: 'ok', text: `Лимитный ${sideRu(p.side)} ${instr.base} по ${fmtNum(p.price, instr.dp)} выставлен` }] };
